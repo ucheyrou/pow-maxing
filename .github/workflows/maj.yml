@@ -1,4 +1,4 @@
-# Refait les données six fois par jour et met le site en ligne sur GitHub Pages.
+# Refait les données six fois par jour et met le site en ligne sur GitHub Pages, depuis la branche gh-pages.
 name: Mise à jour
 
 on:
@@ -82,24 +82,65 @@ jobs:
       - name: Construire le site
         run: npm ci --no-audit --no-fund && npm run build
         working-directory: web
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
+          name: site
           path: web/dist
+          retention-days: 1
+          if-no-files-found: error
 
+  # GitHub Pages ignore, sans le dire, une seconde mise en ligne du même commit (actions/deploy-pages#383) ; or les
+  # mises à jour programmées tournent toutes sur le dernier commit de main. Chaque mise à jour devient donc un commit
+  # neuf, seul sur la branche gh-pages, que GitHub Pages sert.
   publier:
     name: Mettre en ligne
     needs: preparer
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      contents: write # réécrire la branche gh-pages
+      pages: write # demander à GitHub Pages de la servir
     steps:
-      - id: pages
-        uses: actions/deploy-pages@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+
+      - name: Réécrire la branche gh-pages
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -q -m "Site du $(TZ=Europe/Paris date '+%d/%m/%Y à %H:%M')"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+      # Un commit poussé avec le jeton du workflow ne relance pas GitHub Pages : on le lui demande.
+      - name: Demander la mise en ligne
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent
+
+      # « Réussi » ne prouve rien (voir plus haut) : on relit le site public jusqu'à y trouver ces données-ci.
+      - name: Vérifier le site public
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          adresse=$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .html_url)
+          attendu=$(sha256sum < site/data/direct/sources.json)
+          for essai in $(seq 40); do
+            sleep 15
+            if [ "$(curl -fsS "${adresse%/}/data/direct/sources.json" | sha256sum)" = "$attendu" ]; then
+              echo "Nouvelles données en ligne après $((essai * 15)) s."
+              exit 0
+            fi
+          done
+          echo "::error::Au bout de 10 minutes, le site public sert toujours les données d'avant."
+          exit 1
       - name: Signaler un calcul raté
         if: needs.preparer.outputs.calcul == 'failure'
         run: |
