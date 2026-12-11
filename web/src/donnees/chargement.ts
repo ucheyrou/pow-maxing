@@ -26,7 +26,7 @@ export interface Donnees {
   perimees: string | null;
 }
 
-export const RACINE_DONNEES = `${import.meta.env.BASE_URL}data`;
+const RACINE_DONNEES = `${import.meta.env.BASE_URL}data`;
 const STATIQUES = { faces: 'faces.geojson', remontees: 'remontees.geojson', pistes: 'pistes.geojson', reperes: 'reperes.geojson', zones: 'zones.geojson', acces: 'acces.json', terrain: 'terrain.json' } as const;
 const DIRECTS = { conditions: 'conditions.json', grille: 'grille.json', meteo: 'meteo.json', frise: 'frise.json', tendance: 'tendance.json', bulletin: 'bulletin.json', domaine: 'domaine.json', sources: 'sources.json' } as const;
 const RAFRAICHIR_MS = 5 * 60_000;
@@ -52,24 +52,37 @@ const BIEN_FORME: Record<string, (x: unknown) => boolean> = {
   sources: Array.isArray,
 };
 
-async function lireJson(adresse: string): Promise<unknown> {
+type Lecture<T> = (r: Response) => Promise<T | null>;
+const enJson = (cle: string): Lecture<unknown> => async (r) => {
+  const x: unknown = (r.headers.get('content-type') ?? '').includes('json') ? await r.json() : null;
+  return BIEN_FORME[cle](x) ? x : null;
+};
+
+async function lire<T>(adresse: string, cache: RequestCache, lecture: Lecture<T>): Promise<T | null> {
   try {
-    const r = await fetch(adresse, { cache: 'no-cache' });
-    if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) return null;
-    return await r.json();
+    const r = await fetch(adresse, { cache });
+    return r.ok ? await lecture(r) : null;
   } catch {
     return null;
   }
 }
 
-async function lireGroupe(dossier: string, fichiers: Record<string, string>): Promise<Record<string, unknown>> {
-  const paires = await Promise.all(
-    Object.entries(fichiers).map(async ([cle, nom]) => {
-      const x = await lireJson(`${RACINE_DONNEES}/${dossier}/${nom}`);
-      return [cle, BIEN_FORME[cle](x) ? x : null] as const;
-    }),
-  );
-  return Object.fromEntries(paires);
+/** Empreinte des fichiers du terrain, calculée à la construction du site (vite.config.ts). */
+declare const __TERRAIN__: string;
+/**
+ * Le terrain pèse lourd et ne change presque jamais. Son adresse porte son empreinte : le navigateur garde sa copie au
+ * lieu de tout retélécharger à chaque mise à jour du site, ce qui compte sur le réseau d'une station.
+ */
+export async function lireStatique<T>(nom: string, lecture: Lecture<T>): Promise<T | null> {
+  const adresse = `${RACINE_DONNEES}/statique/${nom}?v=${__TERRAIN__}`;
+  if (import.meta.env.DEV) return lire(adresse, 'no-cache', lecture);
+  // Une copie abîmée ne doit pas rester : on la redemande.
+  return (await lire(adresse, 'force-cache', lecture)) ?? lire(adresse, 'reload', lecture);
+}
+const lireDirect = <T>(nom: string, lecture: Lecture<T>): Promise<T | null> => lire(`${RACINE_DONNEES}/direct/${nom}`, 'no-cache', lecture);
+
+async function lireGroupe(fichiers: Record<string, string>, lireFichier: typeof lireDirect): Promise<Record<string, unknown>> {
+  return Object.fromEntries(await Promise.all(Object.entries(fichiers).map(async ([cle, nom]) => [cle, await lireFichier(nom, enJson(cle))] as const)));
 }
 
 const table = <T, U>(o: Record<string, T>, f: (x: T) => U): Record<string, U> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
@@ -122,11 +135,11 @@ export function useDonnees(): { donnees: Donnees | null; recharger: () => void }
   const [direct, setDirect] = useState<Record<string, unknown> | null>(null);
 
   const recharger = useCallback(() => {
-    void lireGroupe('direct', DIRECTS).then(setDirect);
+    void lireGroupe(DIRECTS, lireDirect).then(setDirect);
   }, []);
 
   useEffect(() => {
-    void lireGroupe('statique', STATIQUES).then(setStatique);
+    void lireGroupe(STATIQUES, lireStatique).then(setStatique);
     recharger();
     const t = setInterval(recharger, RAFRAICHIR_MS);
     const auRetour = () => { if (document.visibilityState === 'visible') recharger(); };

@@ -1,5 +1,5 @@
 import type { Grille, Terrain } from '../types/contrats';
-import { RACINE_DONNEES } from '../donnees/chargement';
+import { lireStatique } from '../donnees/chargement';
 import { categorieDanger, rvbQualite } from '../donnees/format';
 import { dangerSuppose } from './donneesCarte';
 
@@ -13,9 +13,8 @@ export type ModeSurcouche = 'neige' | 'danger';
 interface Pixels { largeur: number; hauteur: number; a: Uint8ClampedArray; b: Uint8ClampedArray }
 let pixels: Promise<Pixels | null> | null = null;
 
-async function lirePng(nom: string): Promise<ImageData | null> {
-  const r = await fetch(`${RACINE_DONNEES}/statique/${nom}`, { cache: 'no-cache' });
-  if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('image')) return null;
+const lirePng = (nom: string): Promise<ImageData | null> => lireStatique(nom, async (r) => {
+  if (!(r.headers.get('content-type') ?? '').startsWith('image')) return null;
   // Sans conversion de couleur : ces octets sont des mesures, pas des teintes.
   const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const toile = document.createElement('canvas');
@@ -25,7 +24,7 @@ async function lirePng(nom: string): Promise<ImageData | null> {
   ctx.drawImage(img, 0, 0);
   img.close();
   return ctx.getImageData(0, 0, toile.width, toile.height);
-}
+});
 
 /** Sur un très grand raster, un pixel sur deux suffit : la mémoire d'un téléphone est comptée. */
 const PIXELS_MAX = 3_500_000;
