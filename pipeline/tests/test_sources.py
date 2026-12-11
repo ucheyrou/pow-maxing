@@ -5,6 +5,7 @@ import asyncio
 import json
 from datetime import date, datetime, timedelta
 
+import httpx
 import pytest
 
 from powmax import config
@@ -454,3 +455,15 @@ def test_derniere_chute_incoherente_ignoree():
     assert faux["derniere_chute"] is None and faux["neige_haut"] == {"alt": 2800, "cm": 54}
     vrai = domaine.analyser_meteo(page((39, 96), (6, 10)))
     assert vrai["derniere_chute"] == {"date": "2026-11-27", "cm_bas": 6, "cm_haut": 10}
+
+
+def test_refus_dit_quelle_limite():
+    """Un 429 d'Open-Meteo dit quelle limite d'appels est atteinte ; sans raison lisible, le message reste simple."""
+    url = "https://api.open-meteo.com/v1/forecast"
+    requete = httpx.Request("GET", url)
+    jour = httpx.Response(429, json={"error": True, "reason": "Daily API request limit exceeded. Please try again tomorrow."}, request=requete)
+    with pytest.raises(_http.Refus, match=r"^refus du serveur \(HTTP 429\) sur api\.open-meteo\.com, limite d'appels du jour atteinte$"):
+        _http._verifier(jour, url)
+    for muet in (httpx.Response(429, text="trop", request=requete), httpx.Response(403, json={"reason": "Daily"}, request=requete)):
+        with pytest.raises(_http.Refus, match=r"\(HTTP 4\d\d\) sur api\.open-meteo\.com$"):
+            _http._verifier(muet, url)

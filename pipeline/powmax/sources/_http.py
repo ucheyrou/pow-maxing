@@ -51,9 +51,22 @@ def nouveau_client() -> httpx.AsyncClient:
     )
 
 
+# Raison d'un 429 d'Open-Meteo : quelle limite d'appels est atteinte (celle d'une adresse partagée, sur GitHub).
+LIMITES = {"minutely": "de la minute", "hourly": "de l'heure", "daily": "du jour", "monthly": "du mois"}
+
+
+def _limite(r: httpx.Response) -> str:
+    try:
+        raison = str(r.json().get("reason", "")).lower()
+    except Exception:  # corps illisible, pas du JSON, ou réponse lue en flux
+        return ""
+    return next((f", limite d'appels {nom} atteinte" for mot, nom in LIMITES.items() if mot in raison), "")
+
+
 def _verifier(r: httpx.Response, url: str) -> None:
     if r.status_code in (401, 403, 429):
-        raise Refus(f"refus du serveur (HTTP {r.status_code}) sur {httpx.URL(url).host}")
+        limite = _limite(r) if r.status_code == 429 else ""
+        raise Refus(f"refus du serveur (HTTP {r.status_code}) sur {httpx.URL(url).host}{limite}")
     if r.status_code >= 400 and r.status_code != 404:
         raise ErreurSource(f"HTTP {r.status_code} sur {httpx.URL(url).host}")
 
