@@ -14,6 +14,8 @@ C'est une aide à la décision, calculée par un modèle. Elle ne remplace ni le
 
 [`.github/workflows/maj.yml`](.github/workflows/maj.yml) refait les données six fois par jour et remet le site en ligne. Il le fait aussi à chaque changement du code, une fois les tests passés. Le site construit part sur la branche `gh-pages`, que GitHub Pages sert ; le workflow relit ensuite le site public et passe au rouge s'il n'y trouve pas les nouvelles données.
 
+GitHub lance ses passages programmés en retard, ou pas du tout : un service extérieur réveille aussi le workflow aux mêmes heures. Le premier arrivé fait la mise à jour, les suivants voient qu'elle est faite et s'arrêtent ([`pipeline/powmax/reveil.py`](pipeline/powmax/reveil.py)).
+
 GitHub arrête les mises à jour programmées d'un dépôt resté 60 jours sans changement. On les relance dans l'onglet **Actions > Mise à jour > Enable workflow**.
 
 ## Le lancer sur son ordinateur

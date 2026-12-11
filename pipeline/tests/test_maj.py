@@ -7,7 +7,7 @@ import pytest
 import powmax.maj as maj
 import powmax.modele
 import powmax.sources
-from powmax.config import HEURES_MAJ, RACINE
+from powmax.config import HEURES_MAJ, MOIS_SAISON, RACINE
 from powmax.valider import Rapport
 
 SOURCES = [{"id": "bera", "nom": "Bulletin", "etat": "ok"}]
@@ -99,3 +99,16 @@ def test_heures_de_mise_en_ligne():
     crons = re.findall(r"- cron: '(\d+) (\d+) \S+ \S+ \S+'\n +timezone: Europe/Paris\n", texte)
     assert tuple(f"{int(h):02d}:{int(m):02d}" for m, h in crons) == HEURES_MAJ
     assert texte.count("- cron:") == len(HEURES_MAJ)
+    # la première heure toute l'année, les autres en saison seulement (comme powmax.reveil)
+    mois = [_mois_cron(m) for m in re.findall(r"- cron: '\S+ \S+ \S+ (\S+) \S+'", texte)]
+    assert mois[0] == set(range(1, 13)) and all(m == set(MOIS_SAISON) for m in mois[1:])
+
+
+def _mois_cron(champ: str) -> set[int]:
+    if champ == "*":
+        return set(range(1, 13))
+    mois = set()
+    for morceau in champ.split(","):
+        debut, _, fin = morceau.partition("-")
+        mois |= set(range(int(debut), int(fin or debut) + 1))
+    return mois

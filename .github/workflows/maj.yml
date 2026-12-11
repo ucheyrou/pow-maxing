@@ -18,6 +18,11 @@ on:
     - cron: '30 20 * 1-5,11,12 *'
       timezone: Europe/Paris
   workflow_dispatch:
+    inputs:
+      reveil:
+        description: 'Réveil programmé : ne rien refaire si la dernière mise à jour prévue est déjà en ligne'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore: ['**.md']
@@ -30,8 +35,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub lance ses passages programmés en retard, ou pas du tout (décembre 2026) : un service extérieur réveille
+  # aussi le workflow (entrée « reveil »). Le premier arrivé après une heure de mise à jour la fait, les suivants
+  # s'arrêtent ici (powmax/reveil.py). Un git push ou un lancement à la main refait toujours tout.
+  decider:
+    name: Décider
+    if: github.event_name == 'schedule' || inputs.reveil
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      utile: ${{ steps.decision.outputs.utile }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: pipeline/powmax
+      - id: decision
+        working-directory: pipeline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m powmax.reveil "$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .html_url)" >> "$GITHUB_OUTPUT"
+
   preparer:
     name: Calculer et construire
+    needs: decider
+    if: ${{ !cancelled() && needs.decider.outputs.utile != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -95,6 +126,7 @@ jobs:
   publier:
     name: Mettre en ligne
     needs: preparer
+    if: ${{ !cancelled() && needs.preparer.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -33,6 +33,7 @@ HEURES_CRENEAUX = (9, 11, 13, 15)
 
 # Mises à jour quotidiennes, heure de Paris. Justification dans CLAUDE.md.
 HEURES_MAJ = ("05:45", "07:45", "09:30", "12:30", "16:45", "20:30")
+MOIS_SAISON = (11, 12, 1, 2, 3, 4, 5)  # hors de ces mois, seule la première heure
 
 ORIENTATIONS = ("N", "NE", "E", "SE", "S", "SO", "O", "NO")
 
