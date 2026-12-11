@@ -24,6 +24,8 @@ export interface Donnees {
   sources: EtatSource[] | null;
   /** Heure du dernier calcul, quand il est trop ancien pour être montré (conditions vaut alors null). */
   perimees: string | null;
+  /** Le réseau ne répond pas : ces données sont les dernières reçues. */
+  sansReseau: boolean;
 }
 
 const RACINE_DONNEES = `${import.meta.env.BASE_URL}data`;
@@ -79,10 +81,19 @@ export async function lireStatique<T>(nom: string, lecture: Lecture<T>): Promise
   // Une copie abîmée ne doit pas rester : on la redemande.
   return (await lire(adresse, 'force-cache', lecture)) ?? lire(adresse, 'reload', lecture);
 }
-const lireDirect = <T>(nom: string, lecture: Lecture<T>): Promise<T | null> => lire(`${RACINE_DONNEES}/direct/${nom}`, 'no-cache', lecture);
 
-async function lireGroupe(fichiers: Record<string, string>, lireFichier: typeof lireDirect): Promise<Record<string, unknown>> {
-  return Object.fromEntries(await Promise.all(Object.entries(fichiers).map(async ([cle, nom]) => [cle, await lireFichier(nom, enJson(cle))] as const)));
+/** `reseau` : faux quand le réseau ne répond pas, que sw.js ait ressorti sa copie ou non. */
+async function lireDirect(cle: string, nom: string): Promise<{ x: unknown; reseau: boolean }> {
+  try {
+    const r = await fetch(`${RACINE_DONNEES}/direct/${nom}`, { cache: 'no-cache' });
+    return { x: r.ok ? await enJson(cle)(r) : null, reseau: !r.headers.has('x-sans-reseau') };
+  } catch (e) {
+    return { x: null, reseau: e instanceof SyntaxError };
+  }
+}
+
+async function lireGroupe<T>(fichiers: Record<string, string>, lireFichier: (cle: string, nom: string) => Promise<T>): Promise<Record<string, T>> {
+  return Object.fromEntries(await Promise.all(Object.entries(fichiers).map(async ([cle, nom]) => [cle, await lireFichier(cle, nom)] as const)));
 }
 
 const table = <T, U>(o: Record<string, T>, f: (x: T) => U): Record<string, U> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
@@ -135,16 +146,22 @@ export function useDonnees(): { donnees: Donnees | null; recharger: () => void }
   const [direct, setDirect] = useState<Record<string, unknown> | null>(null);
 
   const recharger = useCallback(() => {
-    void lireGroupe(DIRECTS, lireDirect).then(setDirect);
+    void lireGroupe(DIRECTS, lireDirect).then((lus) => setDirect((avant) => ({
+      // Réseau perdu en route : on garde ce qu'on avait, l'écran dit de quand ça date.
+      ...table(lus, (l) => l.x),
+      ...(avant ? Object.fromEntries(Object.entries(lus).filter(([, l]) => l.x === null && !l.reseau).map(([cle]) => [cle, avant[cle]])) : {}),
+      sansReseau: Object.values(lus).some((l) => !l.reseau),
+    })));
   }, []);
 
   useEffect(() => {
-    void lireGroupe(STATIQUES, lireStatique).then(setStatique);
+    void lireGroupe(STATIQUES, (cle, nom) => lireStatique(nom, enJson(cle))).then(setStatique);
     recharger();
     const t = setInterval(recharger, RAFRAICHIR_MS);
     const auRetour = () => { if (document.visibilityState === 'visible') recharger(); };
     document.addEventListener('visibilitychange', auRetour);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', auRetour); };
+    addEventListener('online', recharger);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', auRetour); removeEventListener('online', recharger); };
   }, [recharger]);
 
   const aujourdhui = jourParis();

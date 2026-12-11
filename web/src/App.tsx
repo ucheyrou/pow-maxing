@@ -80,9 +80,10 @@ function Etat({ donnees }: { donnees: Donnees }) {
 }
 
 function Bandeaux({ donnees }: { donnees: Donnees }) {
-  const { bulletin, conditions, perimees, faces, acces } = donnees;
+  const { bulletin, conditions, perimees, faces, acces, sansReseau } = donnees;
   return (
     <>
+      {sansReseau && <p className="app__bandeau" role="status"><IcAlerte taille={18} />Pas de réseau{conditions && ` : données calculées ${ilYA(conditions.genere_le)}`}</p>}
       {conditions?.maquette && <p className="app__bandeau" role="status"><IcAlerte taille={18} />Données de démonstration, ne pas utiliser pour skier</p>}
       {bulletin?.etat !== 'a_jour' && <p className="app__bandeau app__bandeau--alerte" role="alert"><IcAlerte taille={18} />Bulletin avalanche non à jour : danger relevé par prudence</p>}
       {(!faces || !acces) && <p className="app__bandeau app__bandeau--alerte" role="alert"><IcAlerte taille={18} />{faces ? 'Itinéraires indisponibles' : 'Carte des faces indisponible'}</p>}

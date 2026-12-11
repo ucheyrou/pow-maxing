@@ -10,7 +10,9 @@ import '@fontsource/barlow-condensed/700.css';
 import './style/jetons.css';
 import './style/base.css';
 import { App } from './App';
+import { garderCopie } from './copieLocale';
 
+garderCopie();
 createRoot(document.getElementById('racine')!).render(
   <StrictMode>
     <App />
