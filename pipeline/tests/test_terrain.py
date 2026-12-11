@@ -1,0 +1,146 @@
+"""Contrôle des fichiers statiques produits par `python -m powmax.terrain`."""
+import json
+import re
+
+import numpy as np
+import pytest
+import shapely
+from PIL import Image
+from shapely.geometry import Point, shape
+
+from powmax.config import DONNEES, EMPRISE, ORIENTATIONS, STATIONS, STATIQUE
+from powmax.terrain.commun import en_l93, lire_entites
+from powmax.terrain.zones import SECTEURS_PERMIS
+
+IDS = [s.id for s in STATIONS]
+CLES = {"id", "nom", "station", "secteur", "orientation", "orientation_deg", "alt_min", "alt_max", "alt_moy", "denivele", "pente_moy",
+        "pente_p90", "pente_max", "surface_ha", "centre", "entree", "sortie", "glacier", "zone_protegee", "part_piste", "pistes",
+        "piege_terrain", "horizon", "c2c", "interdite"}
+pytestmark = pytest.mark.skipif(not (STATIQUE / "faces.geojson").exists() or (STATIQUE / ".maquette-faces.geojson").exists(),
+                                reason="lancer d'abord python -m powmax.terrain")
+
+
+def lire(nom):
+    return json.loads((STATIQUE / nom).read_text())
+
+
+@pytest.fixture(scope="module")
+def faces():
+    return lire("faces.geojson")["features"]
+
+
+@pytest.fixture(scope="module")
+def polys(faces):
+    return [shapely.transform(shape(f["geometry"]), en_l93) for f in faces]
+
+
+def test_nombre_et_repartition(faces):
+    assert 120 <= len(faces) <= 200
+    for s in IDS:
+        assert sum(f["properties"]["station"] == s for f in faces) >= (8 if s == "orelle" else 15), s
+    douces = sum(f["properties"]["pente_p90"] < 34 for f in faces)
+    assert douces >= 0.25 * len(faces), "pas assez de faces praticables quand le danger est marqué"
+
+
+def test_ids_et_noms(faces):
+    for cle in ("id", "nom"):
+        v = [f["properties"][cle] for f in faces]
+        assert len(set(v)) == len(v)
+    for f in faces:
+        p = f["properties"]
+        assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)+", p["id"]) and p["id"].startswith(p["station"])
+        # fautes de français typiques d'un nom assemblé par programme
+        assert not re.search(r"\bde le\b|\bde les\b|\bdu la\b|\bde (Aig|Arê|Épa|Anc)|\bd'Ancien|\(\d\)", p["nom"]), p["nom"]
+
+
+def test_contrat_et_plages(faces):
+    pistes = {f["properties"]["id"] for f in lire("pistes.geojson")["features"]}
+    for f in faces:
+        p = f["properties"]
+        assert set(p) == CLES
+        assert p["orientation"] == ORIENTATIONS[int(((p["orientation_deg"] % 360 + 22.5) % 360) // 45)] or (p["orientation_deg"] % 45) in (22, 23)
+        assert 1600 <= p["alt_min"] < p["alt_moy"] < p["alt_max"] < 3700
+        assert p["denivele"] == p["alt_max"] - p["alt_min"] >= 150
+        assert 5 <= p["surface_ha"] <= 80
+        assert 18 < p["pente_moy"] <= p["pente_p90"] <= p["pente_max"] < 85
+        assert len(p["horizon"]) == 36 and all(0 <= h < 75 for h in p["horizon"])
+        assert 0 <= p["part_piste"] <= 1 and 0 <= p["piege_terrain"] <= 1
+        assert p["entree"][2] > p["sortie"][2] + 60
+        assert set(p["pistes"]) <= pistes and len(p["c2c"]) <= 3
+
+
+def test_geometrie(faces, polys):
+    for f, g in zip(faces, polys):
+        assert g.geom_type == "Polygon" and g.is_valid and not g.interiors, f["properties"]["nom"]
+        assert len(g.exterior.coords) <= 81, f["properties"]["nom"]
+        for cle in ("entree", "sortie", "centre"):
+            xy = en_l93(np.array([f["properties"][cle][:2]]))[0]
+            assert g.distance(Point(xy)) < 30
+
+
+def test_sans_chevauchement(polys):
+    arbre = shapely.STRtree(polys)
+    for i, g in enumerate(polys):
+        for j in arbre.query(g):
+            if j != i:
+                assert g.intersection(polys[j]).area < 0.01 * min(g.area, polys[j].area)
+
+
+def test_zones_interdites(faces, polys):
+    """Toute face à plus d'un cinquième dans la réserve de Tuéda est marquée interdite, sauf Bois Marin, et aucune autre."""
+    zones = [shapely.transform(shape(f["geometry"]), en_l93).buffer(0) for f in lire("zones.geojson")["features"]]
+    assert zones and all(f["properties"]["source"].startswith("https://") for f in lire("zones.geojson")["features"])
+    for f, g in zip(faces, polys):
+        part = max(g.intersection(z).area for z in zones) / g.area
+        if abs(part - .2) > .02:                    # le contour publié est simplifié de quelques mètres
+            attendue = part > .2 and f["properties"]["secteur"] not in SECTEURS_PERMIS
+            assert bool(f["properties"]["interdite"]) == attendue, f"{f['properties']['nom']} : {part:.0%}"
+
+
+@pytest.mark.skipif(not (DONNEES / "osm" / "ign_foret.json").exists(), reason="lancer d'abord outils/foret.py")
+def test_hors_foret(faces, polys):
+    natures = lire_entites("ign_foret.json")
+    dense = [shapely.transform(shapely.force_2d(shape(f["geometry"])), en_l93) for f in natures
+             if f["geometry"] and f["properties"]["nature"].startswith(("Forêt fermée", "Bois"))]
+    dense = [g if g.is_valid else g.buffer(0) for g in dense]
+    arbre = shapely.STRtree(dense)
+    for f, g in zip(faces, polys):
+        couvert = sum(g.intersection(dense[j]).area for j in arbre.query(g))
+        assert couvert <= 0.15 * g.area, f"{f['properties']['nom']} : {couvert / g.area:.0%} de forêt fermée"
+
+
+def test_lignes():
+    x0, y0, x1, y1 = EMPRISE
+    for nom, mini in (("remontees.geojson", 120), ("pistes.geojson", 500)):
+        fs = lire(nom)["features"]
+        assert len(fs) >= mini and len({f["properties"]["id"] for f in fs}) == len(fs)
+        for f in fs:
+            p = f["properties"]
+            assert len(p["id"]) == 10 and p["station"] in IDS and p["alt_haut"] >= p["alt_bas"]
+            lon, lat = f["geometry"]["coordinates"][0]
+            assert x0 < lon < x1 and y0 < lat < y1
+
+
+def test_reperes():
+    fs = lire("reperes.geojson")["features"]
+    assert 60 <= len(fs) <= 120
+    noms = {f["properties"]["nom"] for f in fs}
+    assert {"Saulire", "Cime Caron", "Aiguille de Péclet", "Courchevel", "Orelle"} <= noms
+    assert all(f["properties"]["rang"] in (1, 2, 3) for f in fs)
+
+
+def test_raster():
+    t = lire("terrain.json")
+    assert t["stations"] == IDS and len(t["coins"]) == 4
+    a, b = (np.asarray(Image.open(STATIQUE / f"terrain_{k}.png")) for k in "ab")
+    assert a.shape == b.shape == (t["hauteur"], t["largeur"], 4)
+    assert (a[..., 3] == 255).all() and (b[..., 3] == 255).all()
+    assert set(np.unique(b[..., 0])) == {0, 1, 2, 3, 4, 255} and set(np.unique(b[..., 1])) == {0, 255}
+
+
+def test_grammaire():
+    from powmax.terrain.noms import de
+    attendus = {"la Saulire": "de la Saulire", "Mont Vallon": "du Mont Vallon", "Aiguille du Fruit": "de l'Aiguille du Fruit",
+                "Tougnète": "de Tougnète", "Roc des 3 Marches": "du Roc des 3 Marches", "Creux Noirs": "des Creux Noirs", "Cime Caron": "de la Cime Caron"}
+    for nom, forme in attendus.items():
+        assert de(nom) == forme

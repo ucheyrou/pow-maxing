@@ -1,0 +1,29 @@
+# Dépendances et fichiers fabriqués
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.env
+captures/
+
+# Données refaites à chaque mise à jour
+donnees/cache/
+web/public/data/direct/
+
+# Fichiers de travail trop lourds, ou dont nous ne sommes pas les auteurs. D'OpenSkiMap, seuls servent à chaque mise à
+# jour les remontées et les pistes, pour les rapprocher de leur ouverture du jour.
+donnees/dem/
+donnees/climat/s2m/
+donnees/osm/*
+!donnees/osm/osk_lifts_linestring.geojson
+!donnees/osm/osk_runs_linestring.geojson
+donnees/echantillons/l3v_*.html
+
+# Notes de travail
+.claude/
+CLAUDE.md
+docs/PLAN.md

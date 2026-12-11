@@ -1,0 +1,21 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #racine { height: 100%; margin: 0; }
+body {
+  font: 400 16px/1.45 var(--texte);
+  color: var(--encre);
+  background: var(--givre);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4, p, ul, ol, figure, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3, h4 { font-family: var(--titre); font-weight: 600; line-height: 1.1; text-wrap: balance; }
+button, select, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: var(--action); }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; border-radius: 3px; }
+.chiffre { font-family: var(--titre); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

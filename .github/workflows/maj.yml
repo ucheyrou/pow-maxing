@@ -1,0 +1,107 @@
+# Refait les données six fois par jour et met le site en ligne sur GitHub Pages.
+name: Mise à jour
+
+on:
+  # Les heures de HEURES_MAJ, dans pipeline/powmax/config.py (test_maj.py vérifie qu'elles concordent).
+  # GitHub peut avoir quelques minutes de retard. Hors saison, une fois par jour suffit.
+  schedule:
+    - cron: '45 5 * * *'
+      timezone: Europe/Paris
+    - cron: '45 7 * 1-5,11,12 *'
+      timezone: Europe/Paris
+    - cron: '30 9 * 1-5,11,12 *'
+      timezone: Europe/Paris
+    - cron: '30 12 * 1-5,11,12 *'
+      timezone: Europe/Paris
+    - cron: '45 16 * 1-5,11,12 *'
+      timezone: Europe/Paris
+    - cron: '30 20 * 1-5,11,12 *'
+      timezone: Europe/Paris
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+permissions: {}
+
+# Jamais deux mises en ligne à la fois : la seconde attend que la première finisse.
+concurrency:
+  group: mise-en-ligne
+  cancel-in-progress: false
+
+jobs:
+  preparer:
+    name: Calculer et construire
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      UV_PYTHON: '3.12'
+    outputs:
+      calcul: ${{ steps.calcul.outcome }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Quand le code change, rien ne part en ligne sans que les tests passent.
+      - name: Tester
+        if: github.event_name == 'push'
+        run: uv run --frozen pytest -q
+        working-directory: pipeline
+
+      # Les dernières données reçues : si une source tombe, le site montre la précédente, avec son âge.
+      - name: Retrouver les données précédentes
+        uses: actions/cache@v6
+        with:
+          path: |
+            donnees/cache
+            web/public/data/direct
+          key: donnees-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: donnees-
+
+      # Raté, powmax.maj garde les données d'avant et inscrit la panne dans sources.json. On remet quand même en ligne,
+      # pour que la panne se voie sur le site ; la dernière étape fait ensuite échouer l'ensemble, et GitHub prévient.
+      - name: Calculer la neige et le danger
+        id: calcul
+        continue-on-error: true
+        run: uv run --frozen python -m powmax.maj
+        working-directory: pipeline
+        env:
+          METEOFRANCE_API_KEY: ${{ secrets.METEOFRANCE_API_KEY }} # facultative
+      - name: Vérifier qu'il y a des données à montrer
+        run: test -s web/public/data/direct/conditions.json
+
+      - name: Construire le site
+        run: npm ci --no-audit --no-fund && npm run build
+        working-directory: web
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  publier:
+    name: Mettre en ligne
+    needs: preparer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
+      - name: Signaler un calcul raté
+        if: needs.preparer.outputs.calcul == 'failure'
+        run: |
+          echo "::error::Le calcul a échoué : le site garde les données précédentes et l'indique. Détail dans l'étape « Calculer la neige et le danger »."
+          exit 1

@@ -1,0 +1,12 @@
+{
+  "name": "pow-maxing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "installer": "npm --prefix web install && cd pipeline && uv sync",
+    "start": "npm --prefix web run build && node scripts/serveur.mjs",
+    "maj": "cd pipeline && uv run python -m powmax.maj",
+    "dev": "npm --prefix web run dev",
+    "test": "cd pipeline && uv run pytest -q"
+  }
+}

@@ -1,0 +1,82 @@
+/* Onglet Méthode et sources. Classes préfixées meth-. */
+.meth { min-height: 100%; background: var(--givre); color: var(--encre); }
+.meth-page { max-width: 1200px; margin: 0 auto; padding: var(--e5) var(--e4) 56px; display: grid; gap: var(--e5); }
+.meth-entete { display: grid; gap: var(--e3); }
+.meth-h1 { font-size: 36px; font-weight: 600; }
+.meth-h2 { font-size: 28px; font-weight: 600; }
+.meth-h3 { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.meth-h4 { font-size: 17px; font-weight: 600; margin-top: var(--e3); }
+.meth-intro { color: var(--encre-2); max-width: 70ch; font-size: 18px; }
+.meth-petit { font-size: 13px; color: var(--encre-2); line-height: 1.35; }
+.meth-section { background: var(--neige); border: 1px solid var(--trait); border-radius: var(--rayon-l); padding: var(--e5); display: grid; gap: var(--e4); min-width: 0; scroll-margin-top: 72px; }
+.meth-section p, .meth-section li, .meth-section dd { max-width: 75ch; }
+.meth-chapo { font-size: 18px; }
+.meth-nav, .meth-choix { display: flex; flex-wrap: wrap; gap: 6px; }
+.meth-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--trait); border-radius: 999px; background: var(--neige); font-weight: 500; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; }
+.meth-chip:hover { background: var(--givre); }
+.meth-chip[aria-pressed='true'] { background: var(--encre); border-color: var(--encre); color: #fff; }
+.meth-chip__o { font-size: 12px; opacity: 0.8; }
+.meth-lien { color: var(--action); font-weight: 600; text-underline-offset: 3px; }
+.meth-alerte { padding: 10px 14px; border-radius: var(--rayon); border-left: 4px solid #b3001b; background: #fdf1f3; }
+.meth-manque { padding: 12px 14px; border: 1px dashed var(--encre-3); border-radius: var(--rayon); background: var(--givre); color: var(--encre-2); }
+
+.meth-faits { display: flex; flex-wrap: wrap; gap: var(--e3) var(--e5); }
+.meth-faits dt { font-size: 13px; color: var(--encre-2); }
+.meth-faits dd { font-weight: 600; }
+.meth-etat { display: inline-block; padding: 0 8px; border-radius: 4px; font-size: 13px; font-weight: 600; border: 1.5px solid var(--encre-2); white-space: nowrap; }
+.meth-etat--a_jour, .meth-etat--ok { color: #1d6b3a; border-color: #1d6b3a; }
+.meth-etat--perime, .meth-etat--degrade { color: #8a4b00; border-color: #8a4b00; background: #fff6e8; }
+.meth-etat--absent, .meth-etat--erreur { color: #fff; background: #b3001b; border-color: #b3001b; }
+
+.meth-bulletin { display: grid; gap: var(--e4); }
+.meth-jour { display: flex; gap: var(--e5); align-items: flex-start; flex-wrap: wrap; }
+.meth-jour__niveaux { display: grid; gap: var(--e2); flex: 1 1 420px; min-width: 0; }
+.meth-rose { display: grid; justify-items: center; gap: 6px; margin: 0; max-width: 200px; text-align: center; }
+.meth-table { border-collapse: collapse; width: 100%; }
+.meth-table th, .meth-table td { padding: 8px 12px 8px 0; text-align: left; border-bottom: 1px solid var(--givre-2); vertical-align: middle; }
+.meth-table thead th { font-size: 13px; font-weight: 500; color: var(--encre-2); }
+.meth-niv { display: inline-flex; align-items: center; gap: 8px; }
+.meth-liste { display: grid; gap: var(--e2); padding-left: 1.1em; list-style: disc; }
+.meth-liste--gros { font-size: 17px; gap: var(--e3); }
+.meth-citation { margin: 0; padding: 8px 0 8px 16px; border-left: 3px solid var(--encre); }
+.meth-citation figcaption { font-weight: 600; font-size: 14px; color: var(--encre-2); }
+.meth-citation blockquote { margin: 2px 0 0; font-size: 16px; white-space: pre-line; }
+.meth-citation-ligne { padding-left: 16px; border-left: 3px solid var(--encre); }
+.meth-textes { display: grid; gap: var(--e2); }
+.meth-enneigement { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--e5); align-items: start; }
+
+.meth-deux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e5); }
+.meth-deux > section { display: grid; gap: var(--e3); align-content: start; }
+.meth-pastilles { display: grid; gap: 6px; }
+.meth-pastilles li { display: flex; align-items: center; gap: 10px; }
+.meth-sw { display: inline-grid; place-items: center; min-width: 72px; height: 28px; border-radius: 4px; font-weight: 700; font-size: 16px; }
+.meth-types { display: grid; gap: 8px; }
+.meth-types > div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: start; }
+.meth-types dd { font-size: 15px; }
+
+.meth-secours { padding: var(--e4); border: 1.5px solid var(--encre); border-radius: var(--rayon); display: grid; gap: var(--e2); }
+.meth-urgence { font-family: var(--titre); font-size: 28px; font-weight: 700; color: #b3001b; }
+.meth-defile { overflow-x: auto; }
+.meth-table--sources th, .meth-table--sources td, .meth-table--maj th, .meth-table--maj td { padding-right: 16px; }
+.meth-detail { display: block; }
+
+@media (max-width: 900px) {
+  .meth-deux { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .meth-table--sources thead, .meth-table--maj thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .meth-table--sources tr, .meth-table--maj tr { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--givre-2); }
+  .meth-table--sources th, .meth-table--sources td, .meth-table--maj th, .meth-table--maj td { display: block; position: relative; padding: 2px 0 2px 104px; border: 0; }
+  .meth-table--sources [data-label]::before, .meth-table--maj [data-label]::before { content: attr(data-label); position: absolute; left: 0; top: 4px; font-size: 13px; color: var(--encre-2); }
+}
+@media (max-width: 600px) {
+  .meth-page { padding: var(--e4) 12px 40px; gap: var(--e4); }
+  .meth-section { padding: var(--e4) var(--e3); }
+  .meth-h1 { font-size: 30px; }
+  .meth-h2 { font-size: 24px; }
+  .meth-types > div { grid-template-columns: 1fr; gap: 2px; }
+}
+
+.meth-calcul, .meth-limites, .meth-sources { display: grid; gap: var(--e4); }
+.meth-table--maj th[scope='row'] { white-space: nowrap; width: 90px; }
+.meth-table--maj th, .meth-table--maj td { font-size: 15px; }

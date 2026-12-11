@@ -1,0 +1,45 @@
+/*
+ * Jetons de design.
+ * Thème clair assumé : on consulte ça sur un télésiège, téléphone en plein soleil.
+ * Barlow vient de la signalétique routière : lisible de loin, comme un balisage de piste.
+ */
+:root {
+  color-scheme: light;
+
+  /* Encre et surfaces */
+  --encre: #10263b;
+  --encre-2: #46607a;
+  --encre-3: #6f8499;
+  --neige: #ffffff;
+  --givre: #f2f6fa;
+  --givre-2: #e6edf4;
+  --trait: #d5dfe8;
+  --action: #0b5cad;
+  --action-fond: #e3eefb;
+
+  /* Les couleurs de la neige (bleu ciel → rouge) et du danger (échelle européenne, noir pour le 5) sont dans donnees/format.ts. */
+
+  /* Difficulté des pistes (France) */
+  --piste-verte: #1f9d4d;
+  --piste-bleue: #1a6fd4;
+  --piste-rouge: #d92b2b;
+  --piste-noire: #16202b;
+
+  --texte: 'Barlow', system-ui, sans-serif;
+  --titre: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+
+  --e1: 4px;
+  --e2: 8px;
+  --e3: 12px;
+  --e4: 16px;
+  --e5: 24px;
+  --e6: 32px;
+
+  --rayon: 6px;
+  --rayon-l: 10px;
+  --ombre: 0 1px 2px rgb(16 38 59 / 12%), 0 6px 20px rgb(16 38 59 / 12%);
+
+  --entete: 56px;
+  --panneau: 400px;
+  --cible: 44px; /* taille mini d'une zone tactile : on a des gants */
+}

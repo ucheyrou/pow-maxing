@@ -1,0 +1,3 @@
+from . import construire
+
+construire()
