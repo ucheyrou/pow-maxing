@@ -279,6 +279,7 @@ export interface JourFrise {
   neige_cm: Record<IdNiveau, { min: number; med: number; max: number }>;  // tombée ce jour-là ; dans le passé, min = med = max
   chute: Record<IdNiveau, number> | null;  // tendance seulement : scénarios sur cent qui voient 10 cm ou plus ce jour-là
   cumul7_cm: Record<IdNiveau, number>;  // tombée en sept jours, ce jour compris
+  t: Record<IdNiveau, { min: number; max: number }> | null;  // °C, la plus basse et la plus haute du jour ; tendance : moyenne des scénarios
   en_tombant: Record<IdNiveau, EnTombant | null>;  // la neige du jour au moment où elle tombe ; null = moins d'1 cm
   q: number | null;            // note moyenne de la station, comme sur la carte ; null = pas de calcul
   q_min: number | null;        // fourchette de la tendance ; q_min = q = q_max ailleurs

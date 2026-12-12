@@ -609,6 +609,7 @@ def test_frise_trente_et_un_jours():
         assert j["2026-12-20"]["chute"]["haut"] == 33 and j["2026-12-19"]["chute"]["haut"] == 0 and j["2026-12-16"]["chute"] is None
         assert j["2026-12-21"]["q_min"] < j["2026-12-21"]["q_max"]
         assert all(y["q"] is not None and y["type"] for y in x["jours"])
+        assert all(y["t"] and y["t"]["haut"]["min"] <= y["t"]["haut"]["max"] < y["t"]["bas"]["max"] for y in x["jours"])  # plus froid en haut
         assert [w["du"] for w in x["semaines"]][1:] == ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"]
 
 

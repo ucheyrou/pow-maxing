@@ -187,7 +187,8 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
   const texteJour = (j: JourFrise): string => {
     const v = j.neige_cm[niveau];
     const t = temps(j.date);
-    return `${jourLong(j.date)}${j.date === aujourdhui ? ", aujourd'hui" : ''}, ${LIB_TEMPS[t].toLowerCase()} : ${v.med} cm de neige${v.max > v.min ? `, ${entre(v.min, v.max)}` : ''}${(() => { const c = enTombant(j, niveau); return c ? `, neige ${CHUTE[c.genre].nom} en tombant, ${c.q} sur 100` : ''; })()}${j.q === null ? '' : `, qualité ${j.q} sur 100${j.q_max! > j.q_min! ? `, ${entre(j.q_min!, j.q_max!)}` : ''}`}`;
+    const th = j.t?.[niveau];
+    return `${jourLong(j.date)}${j.date === aujourdhui ? ", aujourd'hui" : ''}, ${LIB_TEMPS[t].toLowerCase()} : ${th ? `de ${temperature(th.min)} à ${temperature(th.max)}, ` : ''}${v.med} cm de neige${v.max > v.min ? `, ${entre(v.min, v.max)}` : ''}${(() => { const c = enTombant(j, niveau); return c ? `, neige ${CHUTE[c.genre].nom} en tombant, ${c.q} sur 100` : ''; })()}${j.q === null ? '' : `, qualité ${j.q} sur 100${j.q_max! > j.q_min! ? `, ${entre(j.q_min!, j.q_max!)}` : ''}`}`;
   };
   const choisir = (k: number) => {
     const c = Math.max(0, Math.min(n - 1, k));
@@ -250,6 +251,16 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
                 <div key={j.date} className={`prev-frise__date ${j.date === aujourdhui ? 'prev-frise__date--auj' : ''}`} style={{ gridColumn: k + 1 }} aria-hidden="true">
                   <span>{j.date === aujourdhui ? 'Auj.' : cap(p.semaine)}</span>
                   <span className="chiffre">{j.date.slice(8)}/{j.date.slice(5, 7)}</span>
+                </div>
+              );
+            })}
+
+            <h3 className="prev-frise__titre prev-frise__titre--temp"><span className="prev-frise__colle">Température{alt ? ` à ${metres(alt)}` : ''}, max. et min.</span></h3>
+            {jours.map((j, k) => {
+              const t = j.t?.[niveau];
+              return (
+                <div key={j.date} className={`prev-frise__temp chiffre prev-frise__temp--${temps(j.date)}`} style={{ gridColumn: k + 1 }} aria-hidden="true">
+                  {t ? <><span className={`prev-frise__tmax ${t.max > 0 ? 'prev-frise__tmax--doux' : ''}`}>{temperature(t.max)}</span><span className="prev-frise__tmin">{temperature(t.min)}</span></> : '·'}
                 </div>
               );
             })}
@@ -330,7 +341,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
         <summary>Voir en tableau</summary>
         <div className="prev-tableau__defile">
           <table>
-            <thead><tr><th scope="col">Jour</th><th scope="col">Neige (cm)</th><th scope="col">Fourchette</th><th scope="col">Sur 7 jours</th><th scope="col">En tombant</th><th scope="col">Qualité</th><th scope="col">Fourchette</th></tr></thead>
+            <thead><tr><th scope="col">Jour</th><th scope="col">Température</th><th scope="col">Neige (cm)</th><th scope="col">Fourchette</th><th scope="col">Sur 7 jours</th><th scope="col">En tombant</th><th scope="col">Qualité</th><th scope="col">Fourchette</th></tr></thead>
             <tbody>
               {jours.map((j) => {
                 const v = j.neige_cm[niveau];
@@ -338,6 +349,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
                 return (
                   <tr key={j.date}>
                     <th scope="row">{cap(jourLong(j.date))}</th>
+                    <td>{j.t?.[niveau] ? `${temperature(j.t[niveau].min)} / ${temperature(j.t[niveau].max)}` : '—'}</td>
                     <td>{v.med}</td><td>{v.max > v.min ? `${v.min}–${v.max}` : ''}</td><td>{j.cumul7_cm[niveau]}</td>
                     <td>{c ? `${c.q}${c.q_max > c.q_min ? ` (${c.q_min}–${c.q_max})` : ''}, ${CHUTE[c.genre].mot}` : '—'}</td>
                     <td>{j.q ?? '—'}</td><td>{j.q !== null && j.q_max! > j.q_min! ? `${j.q_min}–${j.q_max}` : ''}</td>

@@ -112,6 +112,14 @@ def _neige_par_jour(meteo: Meteo, station: str) -> dict[str, np.ndarray]:
     return {j: neige[meteo.date == j].sum(0) for j in sorted(set(meteo.date))}
 
 
+def _temperatures(meteo: Meteo, station: str) -> dict[str, list[tuple[float, float]]]:
+    """Température la plus basse et la plus haute de chaque jour aux trois altitudes (°C), comme meteo.json."""
+    st = meteo.stations[station]
+    t = st.temperature(st.z)
+    return {j: [(float(t[m, k].min()), float(t[m, k].max())) for k in range(len(st.z))]
+            for j in sorted(set(meteo.date)) if (m := meteo.date == j).any()}
+
+
 def _mesures(poste: dict | None) -> dict[str, dict]:
     """Neige fraîche mesurée le matin par la station, par jour."""
     sortie = {}
@@ -153,7 +161,8 @@ def _scenarios(e: Entrees, hauteur: Hauteur, apres: str, jusqua: str) -> dict[st
         jours = [j for j in sorted(set(m.date)) if apres < j <= jusqua and j in couverts and (j, HEURES_CRENEAUX[-1]) in m.index]
         if jours:
             sortie[nom] = {"neige": {s.id: _neige_par_jour(m, s.id) for s in STATIONS}, "notes": _notes(m, hauteur, e.faces, jours),
-                           "chute": {s.id: chute.par_jour(m, s.id) for s in STATIONS}}
+                           "chute": {s.id: chute.par_jour(m, s.id) for s in STATIONS},
+                           "temp": {s.id: _temperatures(m, s.id) for s in STATIONS}}
     return sortie
 
 
@@ -222,6 +231,8 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
         prevue = {x["date"]: x["neige_cm"] for x in met["stations"][s.id]["jours"]}
         mesures = _mesures(e.postes.get(s.id))
         flocons = chute.par_jour(meteo, s.id)
+        temp = _temperatures(meteo, s.id)
+        prevue_t = {x["date"]: {i: {"min": x["t_min"][i], "max": x["t_max"][i]} for i in ids} for x in met["stations"][s.id]["jours"]}
         neige: dict[str, dict] = {}
         chutes: dict[str, dict] = {}
         for j in connus + met["jours"] + loin:
@@ -246,8 +257,14 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
             for k, i in enumerate(ids):
                 vus = [x["chute"][s.id].get(j, [None] * len(ids))[k] for x in scen.values() if j in x["notes"]] if j in loin else [flocons.get(j, [None] * len(ids))[k]]
                 tombe[i] = en_tombant(vus) if neige[j][i]["med"] >= chute.CM_MIN else None
+            if j in prevue_t:
+                thermo = prevue_t[j]
+            else:
+                vus = [x["temp"][s.id][j] for x in scen.values() if j in x["notes"]] if j in loin else [temp[j]] if j in temp else []
+                thermo = {i: {"min": arrondi(np.mean([v[k][0] for v in vus])), "max": arrondi(np.mean([v[k][1] for v in vus]))}
+                          for k, i in enumerate(ids)} if vus else None
             lignes.append(dict(
-                date=j, neige_cm=neige[j], chute=chutes.get(j), en_tombant=tombe,
+                date=j, neige_cm=neige[j], chute=chutes.get(j), en_tombant=tombe, t=thermo,
                 cumul7_cm={i: sum(neige[plus(j, -d)][i]["med"] for d in range(7) if plus(j, -d) in neige) for i in ids},
                 q=q["med"], q_min=q["min"], q_max=q["max"], mieux=moyenne("mieux"), poudre=moyenne("poudre"),
                 type=qualite.TYPES[int(np.sum([b["votes"] for b in bilans], 0).argmax())] if bilans else None,

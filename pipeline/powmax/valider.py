@@ -275,6 +275,8 @@ def controler_frise(f, meteo, conditions, faces: dict, r: Rapport) -> None:
         r.exiger(auj in dates and f["detail_jusqu_au"] in dates, f"frise {s} : aujourd'hui ou J+6 absent")
         r.souhaiter(len(dates) == 2 * JOURS_FRISE + 1, f"frise {s} : {len(dates)} jours au lieu de {2 * JOURS_FRISE + 1}")
         prevu = {j["date"]: j["neige_cm"] for j in ((meteo or {}).get("stations") or {}).get(s, {}).get("jours", [])}
+        meteo_t = {j["date"]: {i: {"min": j["t_min"][i], "max": j["t_max"][i]} for i in j["t_min"]}
+                   for j in ((meteo or {}).get("stations") or {}).get(s, {}).get("jours", [])}
         for j in x["jours"]:
             ou = f"frise {s} {j['date']}"
             for nv, n in j["neige_cm"].items():
@@ -283,6 +285,9 @@ def controler_frise(f, meteo, conditions, faces: dict, r: Rapport) -> None:
             r.exiger(j["date"] not in prevu or prevu[j["date"]] == j["neige_cm"], f"{ou} : la neige n'est pas celle de meteo.json")
             loin = j["date"] > f["detail_jusqu_au"]
             r.exiger(j["chute"] is None if not loin else all(_bornes(x, 0, 100) for x in j["chute"].values()), f"{ou} : chance d'une vraie chute {j['chute']}")
+            if j["t"] is not None:
+                r.exiger(set(j["t"]) == set(j["neige_cm"]) and all(-50 <= x["min"] <= x["max"] <= 40 for x in j["t"].values()), f"{ou} : températures {j['t']}")
+            r.exiger(j["date"] not in meteo_t or meteo_t[j["date"]] == j["t"], f"{ou} : les températures ne sont pas celles de meteo.json")
             r.exiger(set(j["en_tombant"]) == set(j["neige_cm"]), f"{ou} : neige qui tombe, altitudes {sorted(j['en_tombant'])}")
             for nv, c in j["en_tombant"].items():
                 if c is None:
