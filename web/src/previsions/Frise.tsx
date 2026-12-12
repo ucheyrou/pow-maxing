@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
-import { DEGRADE_QUALITE, NEIGE, couleurQualite, encreQualite, jourLong, jourParis, metres, motQualite } from '../donnees/format';
-import type { Frise, IdNiveau, IdStation, JourFrise, SemaineFrise } from '../types/contrats';
+import { DEGRADE_QUALITE, NEIGE, couleurQualite, encreQualite, jourLong, jourParis, metres, motQualite, temperature } from '../donnees/format';
+import type { EnTombant, Frise, GenreChute, IdNiveau, IdStation, JourFrise, SemaineFrise } from '../types/contrats';
 import { cap, jourComplet, jourParties, liste } from './calculs';
 import { ORDRE_NIVEAUX } from './couleurs';
 import { Manque } from './Section';
@@ -16,6 +16,16 @@ const PRESQUE_RIEN = 5;
 /** Jours lointains : part des scénarios (%) à partir de laquelle une vraie chute vaut d'être annoncée. */
 const POSSIBLE = 30;
 const PROBABLE = 60;
+/** La neige qui tombe : un mot sous la note dans la frise, une phrase dans le détail du jour. */
+const CHUTE: Record<GenreChute, { mot: string; nom: string }> = {
+  legere: { mot: 'légère', nom: 'légère' },
+  dense: { mot: 'dense', nom: 'un peu dense' },
+  lourde: { mot: 'lourde', nom: 'lourde' },
+  ventee: { mot: 'ventée', nom: 'ventée' },
+  mouillee: { mot: '+ pluie', nom: 'mêlée de pluie' },
+};
+/** Pour une ancienne frise gardée en mémoire, qui n'a pas encore cette ligne. */
+const enTombant = (j: JourFrise, niveau: IdNiveau): EnTombant | null => j.en_tombant?.[niveau] ?? null;
 
 const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
 const midi = (date: string) => new Date(`${date}T12:00:00Z`);
@@ -56,6 +66,7 @@ function phrase(jours: JourFrise[], k0: number, niveau: IdNiveau): string {
 
 function Detail({ j, temps, dans, niveaux, niveau }: { j: JourFrise; temps: Temps; dans: number; niveaux: { id: IdNiveau; alt: number }[]; niveau: IdNiveau }) {
   const n = j.neige_cm[niveau];
+  const c = enTombant(j, niveau);
   const fourchette = (v: { min: number; max: number }) => (v.max > v.min ? ` (${entre(v.min, v.max)})` : '');
   const quand = dans === 0 ? "aujourd'hui" : dans === 1 ? 'demain' : dans === -1 ? 'hier' : dans > 0 ? `dans ${dans} jours` : `il y a ${-dans} jours`;
   return (
@@ -77,6 +88,15 @@ function Detail({ j, temps, dans, niveaux, niveau }: { j: JourFrise; temps: Temp
           <dt>Cumul sur 7 jours</dt>
           <dd>{j.cumul7_cm[niveau]} cm</dd>
           {j.mesure && <dd className="prev-petit">Mesuré le matin par la station : {j.mesure.cm} cm à {metres(j.mesure.alt)}</dd>}
+        </div>
+        <div>
+          <dt>{temps === 'passe' ? 'Neige quand elle est tombée' : 'Neige quand elle tombera'}</dt>
+          {c ? (
+            <>
+              <dd>{c.q} sur 100, {CHUTE[c.genre].nom}{fourchette({ min: c.q_min, max: c.q_max })}</dd>
+              <dd className="prev-petit">{temperature(c.t)} et vent de {c.vent} km/h pendant la chute{c.pluie > 0 ? `, ${c.pluie} % de l'eau en pluie` : ''}</dd>
+            </>
+          ) : <dd>{n.med >= 1 ? 'non calculée' : temps === 'passe' ? "rien n'est tombé" : 'rien ne tombe'}</dd>}
         </div>
         <div>
           <dt>Qualité de la poudreuse</dt>
@@ -167,7 +187,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
   const texteJour = (j: JourFrise): string => {
     const v = j.neige_cm[niveau];
     const t = temps(j.date);
-    return `${jourLong(j.date)}${j.date === aujourdhui ? ", aujourd'hui" : ''}, ${LIB_TEMPS[t].toLowerCase()} : ${v.med} cm de neige${v.max > v.min ? `, ${entre(v.min, v.max)}` : ''}${j.q === null ? '' : `, qualité ${j.q} sur 100${j.q_max! > j.q_min! ? `, ${entre(j.q_min!, j.q_max!)}` : ''}`}`;
+    return `${jourLong(j.date)}${j.date === aujourdhui ? ", aujourd'hui" : ''}, ${LIB_TEMPS[t].toLowerCase()} : ${v.med} cm de neige${v.max > v.min ? `, ${entre(v.min, v.max)}` : ''}${(() => { const c = enTombant(j, niveau); return c ? `, neige ${CHUTE[c.genre].nom} en tombant, ${c.q} sur 100` : ''; })()}${j.q === null ? '' : `, qualité ${j.q} sur 100${j.q_max! > j.q_min! ? `, ${entre(j.q_min!, j.q_max!)}` : ''}`}`;
   };
   const choisir = (k: number) => {
     const c = Math.max(0, Math.min(n - 1, k));
@@ -254,6 +274,22 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
             <div className="prev-frise__titre prev-frise__titre--total"><span className="prev-frise__colle">Total de la semaine</span></div>
             {semaines.map((x) => <Semaine7 key={x.w.du} s={x.w} niveau={niveau} debut={x.debut} largeur={x.largeur} courante={x.w.du <= aujourdhui && aujourdhui <= x.w.au} />)}
 
+            <h3 className="prev-frise__titre prev-frise__titre--tombe"><span className="prev-frise__colle">Qualité de la neige qui tombe, sur 100</span></h3>
+            {jours.map((j, k) => {
+              const c = enTombant(j, niveau);
+              return (
+                <div
+                  key={j.date}
+                  className={`prev-frise__q prev-frise__tombe prev-frise__q--${c ? temps(j.date) : 'rien'}`}
+                  style={{ gridColumn: k + 1, ...(c ? { '--fond': couleurQualite(c.q), color: encreQualite(c.q) } : {}) } as CSSProperties}
+                  aria-hidden="true"
+                >
+                  <span className="prev-frise__note chiffre">{c ? c.q : '·'}</span>
+                  {c && <span className="prev-frise__genre">{CHUTE[c.genre].mot}</span>}
+                </div>
+              );
+            })}
+
             <h3 className="prev-frise__titre prev-frise__titre--qualite"><span className="prev-frise__colle">Qualité de la poudreuse, sur 100</span></h3>
             {jours.map((j, k) => (
               <div
@@ -285,7 +321,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
         <li className="prev-legende__item">Neige mauvaise <span className="prev-comp__degrade" style={{ background: DEGRADE_QUALITE }} aria-hidden="true" /> excellente</li>
       </ul>
       <p className="prev-pied">
-        Estimé par notre modèle. Le passé est recalculé avec la météo qu'il a fait. Jusqu'à {jourComplet(fin)}, c'est la prévision du reste du site.
+        Estimé par notre modèle. La neige qui tombe est notée telle qu'elle arrive, d'après la température, le vent et la pluie du même jour ; la poudreuse, telle qu'on la skiera sur les faces, une fois le soleil et le vent passés dessus. Le passé est recalculé avec la météo qu'il a fait. Jusqu'à {jourComplet(fin)}, c'est la prévision du reste du site.
         {nTendance > 0
           ? ` Ensuite, la moyenne de ${frise.n_scenarios > frise.scenarios.length ? `${frise.n_scenarios} scénarios ${frise.scenarios.length > 1 ? 'des modèles' : 'du modèle'} ${liste(frise.scenarios)}` : `${frise.scenarios.length} modèles mondiaux (${liste(frise.scenarios)})`} ; entre parenthèses ou sous le chiffre, ce qu'en voient huit sur dix. Plus c'est loin, moins c'est fiable.`
           : ' Les modèles mondiaux, qui donnent la suite, sont indisponibles.'}
@@ -294,14 +330,16 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
         <summary>Voir en tableau</summary>
         <div className="prev-tableau__defile">
           <table>
-            <thead><tr><th scope="col">Jour</th><th scope="col">Neige (cm)</th><th scope="col">Fourchette</th><th scope="col">Sur 7 jours</th><th scope="col">Qualité</th><th scope="col">Fourchette</th></tr></thead>
+            <thead><tr><th scope="col">Jour</th><th scope="col">Neige (cm)</th><th scope="col">Fourchette</th><th scope="col">Sur 7 jours</th><th scope="col">En tombant</th><th scope="col">Qualité</th><th scope="col">Fourchette</th></tr></thead>
             <tbody>
               {jours.map((j) => {
                 const v = j.neige_cm[niveau];
+                const c = enTombant(j, niveau);
                 return (
                   <tr key={j.date}>
                     <th scope="row">{cap(jourLong(j.date))}</th>
                     <td>{v.med}</td><td>{v.max > v.min ? `${v.min}–${v.max}` : ''}</td><td>{j.cumul7_cm[niveau]}</td>
+                    <td>{c ? `${c.q}${c.q_max > c.q_min ? ` (${c.q_min}–${c.q_max})` : ''}, ${CHUTE[c.genre].mot}` : '—'}</td>
                     <td>{j.q ?? '—'}</td><td>{j.q !== null && j.q_max! > j.q_min! ? `${j.q_min}–${j.q_max}` : ''}</td>
                   </tr>
                 );

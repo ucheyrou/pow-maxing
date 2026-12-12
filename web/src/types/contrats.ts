@@ -279,6 +279,7 @@ export interface JourFrise {
   neige_cm: Record<IdNiveau, { min: number; med: number; max: number }>;  // tombée ce jour-là ; dans le passé, min = med = max
   chute: Record<IdNiveau, number> | null;  // tendance seulement : scénarios sur cent qui voient 10 cm ou plus ce jour-là
   cumul7_cm: Record<IdNiveau, number>;  // tombée en sept jours, ce jour compris
+  en_tombant: Record<IdNiveau, EnTombant | null>;  // la neige du jour au moment où elle tombe ; null = moins d'1 cm
   q: number | null;            // note moyenne de la station, comme sur la carte ; null = pas de calcul
   q_min: number | null;        // fourchette de la tendance ; q_min = q = q_max ailleurs
   q_max: number | null;
@@ -287,6 +288,20 @@ export interface JourFrise {
   type: TypeNeige | null;      // neige dominante
   mesure: { alt: number; cm: number } | null;  // neige fraîche mesurée le matin par la station
 }
+/**
+ * La neige qui tombe, notée avant que soleil, vent et jours ne la travaillent : d'après l'air où elle tombe, le vent et
+ * la pluie du même jour (modele/chute.py). Moyenne des heures au prorata des centimètres.
+ */
+export interface EnTombant {
+  q: number;                   // 0–100, même échelle de couleurs que les faces
+  q_min: number;               // fourchette de la tendance ; q_min = q = q_max ailleurs
+  q_max: number;
+  genre: GenreChute;
+  t: number;                   // °C pendant la chute
+  vent: number;                // km/h sur une pente exposée, pendant la chute
+  pluie: number;               // % de l'eau du jour tombée en pluie
+}
+export type GenreChute = 'legere' | 'dense' | 'lourde' | 'ventee' | 'mouillee';
 export interface SemaineFrise {
   du: string;
   au: string;

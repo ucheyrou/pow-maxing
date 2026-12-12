@@ -2,6 +2,7 @@
 
 - Avant aujourd'hui : le passé, rejoué par le modèle de neige avec la météo constatée et les hauteurs S2M de chaque jour.
 - D'aujourd'hui à J+6 : les chiffres du reste du site, repris tels quels (meteo.json et conditions.json).
+- La neige du jour est aussi notée au moment où elle tombe (modele/chute.py) : froide et légère, lourde, ventée…
 - Ensuite : personne ne sait. On prolonge la météo avec chacun des scénarios des modèles mondiaux, on rejoue la neige
   pour chacun : leur moyenne donne la valeur centrale, leur écart la fourchette. C'est une tendance, et le site le dit.
 """
@@ -12,7 +13,7 @@ import datetime as dt
 import numpy as np
 
 from ..config import HEURES_CRENEAUX, JOURS_FRISE, PARIS, STATIONS
-from . import qualite
+from . import chute, qualite
 from .calcul import NH, colonnes_faces, noter_faces, surface
 from .entrees import Entrees
 from .manteau import Hauteur
@@ -151,7 +152,8 @@ def _scenarios(e: Entrees, hauteur: Hauteur, apres: str, jusqua: str) -> dict[st
         couverts = set(longue["jours"][nom])
         jours = [j for j in sorted(set(m.date)) if apres < j <= jusqua and j in couverts and (j, HEURES_CRENEAUX[-1]) in m.index]
         if jours:
-            sortie[nom] = {"neige": {s.id: _neige_par_jour(m, s.id) for s in STATIONS}, "notes": _notes(m, hauteur, e.faces, jours)}
+            sortie[nom] = {"neige": {s.id: _neige_par_jour(m, s.id) for s in STATIONS}, "notes": _notes(m, hauteur, e.faces, jours),
+                           "chute": {s.id: chute.par_jour(m, s.id) for s in STATIONS}}
     return sortie
 
 
@@ -171,6 +173,19 @@ def _neige_lointaine(scen: dict, station: str, jour: str, niveau: int) -> tuple[
             v += cm(j)
             w += [POIDS_VOISIN] * (len(v) - len(w))
     return fourchette(v, w, float(np.mean(centre))), arrondi(100 * np.mean(np.array(centre) >= VRAIE_CHUTE))
+
+
+def en_tombant(vus: list[dict | None]) -> dict | None:
+    """La neige qui tombe, d'après un ou plusieurs scénarios : chacun compte au prorata de ce qu'il voit tomber."""
+    vus = [x for x in vus if x and x["cm"] >= chute.CM_MIN / 2]
+    if not vus:
+        return None
+    w = [x["cm"] for x in vus]
+    moy = {c: float(np.average([x[c] for x in vus], weights=w)) for c in ("q", "t", "vent", "pluie")}
+    q = fourchette([x["q"] for x in vus], w, moy["q"])
+    pluie = arrondi(100 * moy["pluie"])
+    return dict(q=q["med"], q_min=q["min"], q_max=q["max"], genre=chute.genre(moy["t"], moy["vent"], pluie),
+                t=arrondi(moy["t"]), vent=arrondi(moy["vent"]), pluie=pluie)
 
 
 def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
@@ -206,6 +221,7 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
         tombee = _neige_par_jour(meteo, s.id)
         prevue = {x["date"]: x["neige_cm"] for x in met["stations"][s.id]["jours"]}
         mesures = _mesures(e.postes.get(s.id))
+        flocons = chute.par_jour(meteo, s.id)
         neige: dict[str, dict] = {}
         chutes: dict[str, dict] = {}
         for j in connus + met["jours"] + loin:
@@ -226,8 +242,12 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
             moyenne = lambda cle: arrondi(np.mean([b[cle] for b in bilans])) if bilans else None
             q = [b["q"] for b in bilans]
             q = fourchette(q, [1.0] * len(q), float(np.mean(q))) if q else dict.fromkeys(("min", "med", "max"))
+            tombe = {}
+            for k, i in enumerate(ids):
+                vus = [x["chute"][s.id].get(j, [None] * len(ids))[k] for x in scen.values() if j in x["notes"]] if j in loin else [flocons.get(j, [None] * len(ids))[k]]
+                tombe[i] = en_tombant(vus) if neige[j][i]["med"] >= chute.CM_MIN else None
             lignes.append(dict(
-                date=j, neige_cm=neige[j], chute=chutes.get(j),
+                date=j, neige_cm=neige[j], chute=chutes.get(j), en_tombant=tombe,
                 cumul7_cm={i: sum(neige[plus(j, -d)][i]["med"] for d in range(7) if plus(j, -d) in neige) for i in ids},
                 q=q["med"], q_min=q["min"], q_max=q["max"], mieux=moyenne("mieux"), poudre=moyenne("poudre"),
                 type=qualite.TYPES[int(np.sum([b["votes"] for b in bilans], 0).argmax())] if bilans else None,

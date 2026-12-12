@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from powmax.config import CACHE, HEURES_CRENEAUX, ORIENTATIONS, PARIS, STATIONS
-from powmax.modele import calcul, danger, entrees, frise, manteau, qualite, soleil, tendance
+from powmax.modele import calcul, chute, danger, entrees, frise, manteau, qualite, soleil, tendance
 from powmax.modele.meteo import Meteo, part_neige, thermometre_mouille
 from powmax.valider import MOTS_INTERDITS, Rapport, controler_frise, controler_tendance
 
@@ -610,6 +610,29 @@ def test_frise_trente_et_un_jours():
         assert j["2026-12-21"]["q_min"] < j["2026-12-21"]["q_max"]
         assert all(y["q"] is not None and y["type"] for y in x["jours"])
         assert [w["du"] for w in x["semaines"]][1:] == ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"]
+
+
+def test_neige_qui_tombe_froide_ventee_ou_lourde():
+    assert chute.noter(-8, 10, 0) == 100 and chute.genre(-8, 10, 0) == "legere"
+    assert chute.noter(-8, 50, 0) < 80 and chute.genre(-8, 50, 0) == "ventee"
+    assert chute.noter(0, 10, 0) < 50 and chute.genre(0, 10, 0) == "lourde"
+    assert chute.noter(0, 10, 0.4) < chute.noter(0, 10, 0) and chute.genre(0, 10, 40) == "mouillee"
+    assert chute.genre(-4, 10, 0) == chute.genre(-8, 28, 0) == "dense"
+
+
+def test_frise_note_la_neige_qui_tombe():
+    froid = None
+    for t, attendu in ((-3.0, "legere"), (4.5, None)):                                              # à 3 150 m : −8,5 et −1 °C
+        f, _ = lancer_frise(fabriquer(faces=faces_partout(), t=lambda h, t=t: t, **METEO_FRISE))
+        j = {y["date"]: y for y in f["stations"]["valthorens"]["jours"]}
+        assert j["2026-12-03"]["en_tombant"] == {"bas": None, "milieu": None, "haut": None}       # rien ne tombe : rien à noter
+        c = j["2026-12-12"]["en_tombant"]["haut"]                                               # 8 cm après-demain
+        assert c["q_min"] == c["q"] == c["q_max"] and c["pluie"] == 0
+        if attendu:
+            assert c["genre"] == attendu and c["q"] >= 95 and c["t"] < -8
+            froid = c["q"]
+        else:
+            assert c["genre"] == "lourde" and c["q"] < froid - 20
 
 
 def test_frise_avec_des_dizaines_de_scenarios():

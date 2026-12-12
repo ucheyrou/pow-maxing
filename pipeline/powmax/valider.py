@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .config import DIRECT, EMPRISE, HEURES_CRENEAUX, JOURS_FRISE, JOURS_PREVISION, ORIENTATIONS, PARIS, STATIONS, STATIQUE
 
+GENRES_CHUTE = ("legere", "dense", "lourde", "ventee", "mouillee")
 TYPES_NEIGE = ("poudreuse", "fraiche", "froide", "ventee", "printemps", "croute", "dure", "humide", "insuffisante")
 CONSEILS = ("favorable", "prudence", "a_eviter", "non_skiable")
 IDS = tuple(s.id for s in STATIONS)
@@ -282,6 +283,13 @@ def controler_frise(f, meteo, conditions, faces: dict, r: Rapport) -> None:
             r.exiger(j["date"] not in prevu or prevu[j["date"]] == j["neige_cm"], f"{ou} : la neige n'est pas celle de meteo.json")
             loin = j["date"] > f["detail_jusqu_au"]
             r.exiger(j["chute"] is None if not loin else all(_bornes(x, 0, 100) for x in j["chute"].values()), f"{ou} : chance d'une vraie chute {j['chute']}")
+            r.exiger(set(j["en_tombant"]) == set(j["neige_cm"]), f"{ou} : neige qui tombe, altitudes {sorted(j['en_tombant'])}")
+            for nv, c in j["en_tombant"].items():
+                if c is None:
+                    continue
+                r.exiger(j["neige_cm"][nv]["med"] >= 1, f"{ou} {nv} : une note de neige qui tombe sans neige")
+                r.exiger(0 <= c["q_min"] <= c["q"] <= c["q_max"] <= 100 and (c["q_min"] == c["q_max"] or loin), f"{ou} {nv} : neige qui tombe notée {c['q_min']} / {c['q']} / {c['q_max']}")
+                r.exiger(c["genre"] in GENRES_CHUTE and -40 <= c["t"] <= 15 and _bornes(c["vent"], 0, 250) and _bornes(c["pluie"], 0, 100), f"{ou} {nv} : neige qui tombe {c}")
             if j["q"] is not None:
                 r.exiger(0 <= j["q_min"] <= j["q"] <= j["q_max"] <= 100, f"{ou} : note {j['q_min']} / {j['q']} / {j['q_max']}")
                 r.exiger(j["q_min"] == j["q_max"] or loin, f"{ou} : une fourchette sur une note détaillée")
