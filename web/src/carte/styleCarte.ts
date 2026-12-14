@@ -10,6 +10,7 @@ export const ORTHO_TUILES = ign('ORTHOIMAGERY.ORTHOPHOTOS', 'jpeg');
 /** Protocole du fond « Hiver simulé », calculé dans le navigateur (hiverSimule.ts). */
 export const HIVER_SIMULE = 'hiver-simule';
 const DEM_JSON = 'https://tiles.mapterhorn.com/tilejson.json';
+const ECRAN_FIN = typeof devicePixelRatio === 'number' && devicePixelRatio >= 1.5;
 
 /** MapLibre dessine sans serveur de polices : il prend celles de la page (le premier nom donne la graisse). */
 export const POLICE = ['Barlow SemiBold', 'Barlow'];
@@ -53,11 +54,16 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
     light: { anchor: 'map', position: [1.15, 160, 35], color: '#ffffff', intensity: 0.35 },
     sky: { 'sky-color': '#7fabe0', 'horizon-color': '#dce8f4', 'fog-color': '#e6eef6', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 },
     sources: {
-      relief: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 12 },
+      // Maillage du relief 3D à environ 10 m : des crêtes nettes, pas des bosses arrondies.
+      relief: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 14 },
       ombrage: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 14 },
       photo: { type: 'raster', tiles: [ORTHO_TUILES], tileSize: 256, maxzoom: 19, attribution: IGN },
-      // Au-delà du niveau 17, la carte agrandit : le relief ne dirait rien de plus fin.
-      [HIVER_SIMULE]: { type: 'raster', tiles: [`${HIVER_SIMULE}://{z}/{x}/{y}`], tileSize: 256, minzoom: 9, maxzoom: 17, bounds: emprise, attribution: `${IGN}, hiver simulé` },
+      // Sur un écran fin (Retina), des dalles de 128 px : la carte en demande un niveau plus détaillé, un pixel de dalle
+      // par pixel d'écran. Au-delà du niveau 18, la photo et le relief ne diraient rien de plus fin.
+      [HIVER_SIMULE]: {
+        type: 'raster', tiles: [`${HIVER_SIMULE}://{z}/{x}/{y}`], tileSize: ECRAN_FIN ? 128 : 256, minzoom: 9, maxzoom: ECRAN_FIN ? 18 : 17,
+        bounds: emprise, attribution: `${IGN}, hiver simulé`,
+      },
       plan: { type: 'raster', tiles: [ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'png')], tileSize: 256, maxzoom: 18, attribution: IGN },
       pentes: { type: 'raster', tiles: [ign('GEOGRAPHICALGRIDSYSTEMS.SLOPES.MOUNTAIN', 'png')], tileSize: 256, maxzoom: 17, bounds: emprise, attribution: IGN },
       rando: { type: 'raster', tiles: [ign('TRACES.RANDO.HIVERNALE', 'png')], tileSize: 256, maxzoom: 16, minzoom: 10, bounds: emprise, attribution: IGN },

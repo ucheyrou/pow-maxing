@@ -5,10 +5,11 @@ import { DEM_TUILES, HIVER_SIMULE, ORTHO_TUILES } from './styleCarte';
 
 /**
  * Fond « Hiver simulé » : la photo aérienne de l'IGN (prise l'été) repeinte en plein hiver, dalle par dalle, dans le
- * navigateur. Le calcul (hiverModele.ts, réglages dans `MODELE`) tourne dans deux travailleurs (hiverCalcul.ts) : la
- * carte reste fluide. Une dalle va toujours au même travailleur que ses voisines, qui partagent photos et relief.
+ * navigateur. Le calcul (hiverModele.ts, réglages dans `MODELE`) tourne dans des travailleurs (hiverCalcul.ts) : la
+ * carte reste fluide. Une dalle va toujours au même travailleur que ses voisines (blocs de 4 × 4), qui partagent photos et relief.
  */
-const NB = 2;
+/** Deux à quatre travailleurs, selon le processeur : un écran fin demande quatre fois plus de dalles. */
+const NB = Math.min(4, Math.max(2, (navigator.hardwareConcurrency ?? 4) - 2));
 let travailleurs: Worker[] | null = null;
 const attentes = new Map<number, { ok: (b: ImageBitmap) => void; ko: (e: Error) => void }>();
 let suivant = 0;

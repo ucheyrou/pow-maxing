@@ -29,7 +29,7 @@ export const MODELE = {
 } as const;
 
 export const T = 256;           // côté d'une dalle
-export const MARGE = 32;        // pixels pris aux voisines de chaque côté
+export const MARGE = 64;        // pixels pris aux voisines de chaque côté : assez pour 10 m de flou au plus fin
 export const S = T + 2 * MARGE; // côté de la zone calculée
 const DEG = 180 / Math.PI;
 const borne = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -128,9 +128,9 @@ export interface Entrees {
 export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: Entrees): Uint8ClampedArray {
   const luma = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) luma[i] = (0.3 * photo[4 * i] + 0.59 * photo[4 * i + 1] + 0.11 * photo[4 * i + 2]) / 255;
-  const lisse = flou(alt, S, S, 1.2);
+  const lisse = flou(alt, S, S, 0.9);
   const tasse = flou(alt, S, S, borne(3 / m, 1.2, 6));            // sous la dameuse : plus de petites bosses
-  const large = flou(alt, S, S, borne(10 / m, 1, 10));            // une dizaine de mètres : l'échelle des bosses et des couloirs
+  const large = flou(alt, S, S, borne(10 / m, 1, 20));            // une dizaine de mètres : l'échelle des bosses et des couloirs
   const cuvette = moyenne(alt, S, S, Math.round(borne(40 / m, 2, MARGE - 1)));   // le ciel éclaire moins le fond des creux
   // Fenêtres en mètres, pour que le rendu garde son caractère d'un zoom à l'autre.
   const fin = flou(luma, S, S, borne(5 / m, 0.7, 4));                       // grain de la photo : traces, murets, cailloux
