@@ -30,6 +30,8 @@ export interface Rappels {
 const DOMAINE: Emprise = [6.42, 45.18, 6.75, 45.5];
 /** Vue inclinée, la vallée paraît plus courte : on peut s'approcher. */
 const GAIN_INCLINAISON = 0.45;
+/** Vue du domaine en relief : on regarde vers le sud-sud-est, Méribel devant, Courchevel à gauche, Les Menuires à droite. */
+const CAP_DOMAINE = 160, AVANT_DOMAINE = 0.15;
 const VIDE: FeatureCollection = { type: 'FeatureCollection', features: [] };
 let protocoleCourbes: InstanceType<typeof courbes.DemSource> | null = null;
 
@@ -82,7 +84,7 @@ export class Moteur {
       },
     });
     const moteur = new Moteur(carte, marges, zone, rappels);
-    moteur.voler(zone, 0, 45, (z) => z + GAIN_INCLINAISON, 0);
+    moteur.voler(zone, CAP_DOMAINE, 45, (z) => z + GAIN_INCLINAISON, 0, AVANT_DOMAINE);
     // Une tuile manquante ne doit pas remplir la console ni gêner l'utilisateur.
     carte.on('error', (e) => {
       console.debug('[carte]', e.error?.message);
@@ -326,11 +328,14 @@ export class Moteur {
    * Vole vers une zone. cameraForBounds ajoute les marges déjà posées sur la carte : on ne lui donne
    * que la différence, et on vise le milieu de la zone, que les marges recentrent dans la partie visible.
    */
-  private voler(b: Emprise, bearing: number, pitch: number, zoom: (z: number) => number, duration: number) {
+  private voler(b: Emprise, bearing: number, pitch: number, zoom: (z: number) => number, duration: number, avant = 0) {
     const deja = this.carte.getPadding();
     const reste = (c: keyof PaddingOptions) => Math.max(0, (this.marges[c] ?? 0) - (deja[c] ?? 0));
     const cam = this.carte.cameraForBounds(b, { bearing, padding: { top: reste('top'), right: reste('right'), bottom: reste('bottom'), left: reste('left') } });
-    this.carte.flyTo({ center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], zoom: zoom(cam?.zoom ?? 12.5), bearing, pitch, padding: this.marges, duration });
+    // En perspective, le premier plan grossit : `avant` (part de la hauteur de la zone) recule la visée vers lui.
+    const cap = ((bearing + 180) * Math.PI) / 180, d = avant * (b[3] - b[1]), lat = (b[1] + b[3]) / 2;
+    const centre: [number, number] = [(b[0] + b[2]) / 2 + (d * Math.sin(cap)) / Math.cos((lat * Math.PI) / 180), lat + d * Math.cos(cap)];
+    this.carte.flyTo({ center: centre, zoom: zoom(cam?.zoom ?? 12.5), bearing, pitch, padding: this.marges, duration });
   }
 
   /** Se place en face de la pente : on regarde une face nord depuis le nord. */
@@ -341,7 +346,8 @@ export class Moteur {
   }
 
   viserEmprise(b: Emprise | null): void {
-    this.voler(b ?? this.zone, 0, this.relief ? 45 : 0, (z) => z + (this.relief ? GAIN_INCLINAISON : 0), 1200);
+    const domaine = !b && this.relief;
+    this.voler(b ?? this.zone, domaine ? CAP_DOMAINE : 0, this.relief ? 45 : 0, (z) => z + (this.relief ? GAIN_INCLINAISON : 0), 1200, domaine ? AVANT_DOMAINE : 0);
   }
 
   viserTrace(o: OptionAcces): void {
