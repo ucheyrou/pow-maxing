@@ -9,7 +9,7 @@ import time
 
 def construire() -> None:
     """Écrit remontées, pistes, repères, raster de terrain et faces dans web/public/data/statique/."""
-    from . import faces, forets, lignes, raster, reperes, zones
+    from . import batiments, faces, forets, lignes, raster, reperes, zones
     from .relief import Relief
 
     t0 = time.time()
@@ -25,5 +25,6 @@ def construire() -> None:
     dire(f"{len(zones.construire())} faces en zone interdite")
     dire(f"{reperes.ecrire(relief)} repères")
     dire(f"{forets.ecrire()} forêts pour le fond « Hiver simulé »")
+    dire(f"{batiments.ecrire()} bâtiments pour le relief 3D")
     raster.ecrire(relief, contexte)
     dire("raster de terrain")

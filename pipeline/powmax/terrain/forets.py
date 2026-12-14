@@ -18,9 +18,9 @@ SIMPLIFICATION = 4e-5  # environ 3 m, invisible sous la photo aux zooms où l'on
 FERMEES = ("Forêt fermée", "Bois")
 
 
-def anneau(coords, origine) -> list[int]:
+def anneau(coords, origine, pas: float = PAS) -> list[int]:
     """Premier point en unités depuis l'origine, puis écarts au point précédent. Le point de fermeture est omis."""
-    pts = [(round((x - origine[0]) / PAS), round((y - origine[1]) / PAS)) for x, y in coords[:-1]]
+    pts = [(round((x - origine[0]) / pas), round((y - origine[1]) / pas)) for x, y in coords[:-1]]
     sortie = list(pts[0])
     for (ax, ay), (bx, by) in zip(pts, pts[1:]):
         if (bx, by) != (ax, ay):

@@ -18,6 +18,11 @@ const POLICE_M = ['Barlow Medium', 'Barlow'];
 const etat = (nom: string): ExpressionSpecification => ['boolean', ['feature-state', nom], false];
 const vide = { type: 'FeatureCollection' as const, features: [] };
 const cache = { visibility: 'none' as const };
+/** Teinte des bâtiments selon le fond : neige sur les toits en hiver, crépi et tuiles sur la photo d'été. */
+export const COULEUR_BATIMENTS = {
+  hiver: { murs: '#d2c6b4', toits: '#ffffff' }, photo: { murs: '#cfc6b8', toits: '#a99f94' }, plan: { murs: '#d8d4ce', toits: '#e6e3df' },
+} as const;
+const TOIT = 0.6;   // épaisseur du toit, m
 
 /** Opacité du remplissage des faces. `plein` baisse quand une surcouche colore déjà tout. */
 export const opaciteFaces = (plein: number): ExpressionSpecification => ['case',
@@ -39,6 +44,8 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
     'verte', '#1f9d4d', 'bleue', '#1a6fd4', 'rouge', '#d92b2b', 'noire', '#16202b', 'freeride', '#c77700', '#6f8499'];
   return {
     version: 8,
+    // Soleil d'hiver au sud-sud-est, comme dans le fond « Hiver simulé » : murs sud clairs, murs nord dans l'ombre.
+    light: { anchor: 'map', position: [1.15, 160, 35], color: '#ffffff', intensity: 0.35 },
     sky: { 'sky-color': '#bcd8ef', 'horizon-color': '#e8f1f8', 'fog-color': '#eaf1f7', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 },
     sources: {
       relief: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 12 },
@@ -58,6 +65,7 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
       trace: { type: 'geojson', data: vide },
       'trace-points': { type: 'geojson', data: vide },
       curseur: { type: 'geojson', data: vide },
+      batiments: { type: 'geojson', data: vide, attribution: IGN },
     },
     layers: [
       { id: 'fond', type: 'background', paint: { 'background-color': '#eef3f8' } },
@@ -117,6 +125,21 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
       {
         id: 'trace-remontee', type: 'line', source: 'trace', filter: ['==', ['get', 'type'], 'remontee'],
         paint: { 'line-color': ['get', 'couleur'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.6, 14, 5], 'line-dasharray': [1.6, 1] },
+      },
+      {
+        // Bâtiments de l'IGN à leur hauteur mesurée : toits enneigés sur les fonds d'hiver (couleur réglée par fond()).
+        id: 'batiments', type: 'fill-extrusion', source: 'batiments', minzoom: 13,
+        paint: {
+          'fill-extrusion-color': COULEUR_BATIMENTS.hiver.murs, 'fill-extrusion-height': ['-', ['get', 'h'], TOIT], 'fill-extrusion-base': 0,
+          'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, 1], 'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      {
+        id: 'batiments-toits', type: 'fill-extrusion', source: 'batiments', minzoom: 13,
+        paint: {
+          'fill-extrusion-color': COULEUR_BATIMENTS.hiver.toits, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['-', ['get', 'h'], TOIT],
+          'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, 1], 'fill-extrusion-vertical-gradient': false,
+        },
       },
       {
         id: 'noms-remontees', type: 'symbol', source: 'remontees', minzoom: 13.2,

@@ -75,8 +75,11 @@ declare const __TERRAIN__: string;
  * Le terrain pèse lourd et ne change presque jamais. Son adresse porte son empreinte : le navigateur garde sa copie au
  * lieu de tout retélécharger à chaque mise à jour du site, ce qui compte sur le réseau d'une station.
  */
+/** Adresse absolue d'un fichier du terrain, avec son empreinte : aussi pour les workers, qui n'ont pas la base du site. */
+export const adresseStatique = (nom: string): string => new URL(`${RACINE_DONNEES}/statique/${nom}?v=${__TERRAIN__}`, document.baseURI).href;
+
 export async function lireStatique<T>(nom: string, lecture: Lecture<T>): Promise<T | null> {
-  const adresse = `${RACINE_DONNEES}/statique/${nom}?v=${__TERRAIN__}`;
+  const adresse = adresseStatique(nom);
   if (import.meta.env.DEV) return lire(adresse, 'no-cache', lecture);
   // Une copie abîmée ne doit pas rester : on la redemande.
   return (await lire(adresse, 'force-cache', lecture)) ?? lire(adresse, 'reload', lecture);

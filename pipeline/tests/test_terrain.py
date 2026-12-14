@@ -164,3 +164,27 @@ def test_forets_pour_hiver_simule():
     # Le fichier publié, lui, couvre bien le domaine.
     publie = lire("forets.json")
     assert publie["origine"] == [EMPRISE[0], EMPRISE[1]] and len(publie["fermees"]) > 500
+
+
+def test_batiments_pour_relief_3d():
+    """Un bâtiment se relit à la précision près ; sans hauteur de l'IGN, on l'estime par les étages, sinon 4 m."""
+    from powmax.terrain.batiments import PAS, construire
+    chalet = [[6.58, 45.30], [6.5802, 45.30], [6.5802, 45.3001], [6.58, 45.3001], [6.58, 45.30]]
+    autre = [[6.59, 45.31], [6.5901, 45.31], [6.5901, 45.3101], [6.59, 45.31]]
+    b = construire([
+        {"geometry": {"type": "Polygon", "coordinates": [chalet]}, "properties": {"hauteur": 9.46, "nombre_d_etages": 2}},
+        {"geometry": {"type": "MultiPolygon", "coordinates": [[chalet], [autre]]}, "properties": {"hauteur": None, "nombre_d_etages": 4}},
+        {"geometry": {"type": "Polygon", "coordinates": [chalet]}, "properties": {"hauteur": 0, "nombre_d_etages": None}},
+        {"geometry": {"type": "Polygon", "coordinates": [chalet]}, "properties": {"hauteur": 300}},
+    ])
+    assert b["pas"] == PAS and b["hauteurs"] == [9.5, 12.0, 12.0, 4.0, 80.0] and len(b["contours"]) == 5
+    a = b["contours"][0][0]
+    x, y, pts = a[0], a[1], [(a[0], a[1])]
+    for dx, dy in zip(a[2::2], a[3::2]):
+        x, y = x + dx, y + dy
+        pts.append((x, y))
+    relu = [(b["origine"][0] + px * PAS, b["origine"][1] + py * PAS) for px, py in pts]
+    assert len(relu) == 4 and all(abs(u - v) <= PAS for p, q in zip(relu, chalet) for u, v in zip(p, q))
+    # Le fichier publié, lui, couvre bien le domaine.
+    publie = lire("batiments.json")
+    assert publie["origine"] == [EMPRISE[0], EMPRISE[1]] and len(publie["hauteurs"]) == len(publie["contours"]) > 20_000

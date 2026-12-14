@@ -163,6 +163,17 @@ export interface Forets {
   ouvertes: number[][][];       // forêt ouverte : plus de neige entre les arbres
 }
 
+/**
+ * batiments.json : bâtiments de la BD TOPO de l'IGN, en relief sur la carte 3D. Anneaux codés comme forets.json,
+ * avec un pas plus fin. Un bâtiment : [anneau extérieur, trous…], au même rang que sa hauteur.
+ */
+export interface Batiments {
+  origine: [number, number];
+  pas: number;
+  hauteurs: number[];           // m, au dixième ; estimée par les étages (3 m chacun) quand l'IGN ne la donne pas
+  contours: number[][][];
+}
+
 // ───────────────────────────── DIRECT ─────────────────────────────
 
 /**

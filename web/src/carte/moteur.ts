@@ -6,13 +6,13 @@ import adresseOuvrier from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import courbes from 'maplibre-contour';
 import type { Feature, FeatureCollection } from 'geojson';
-import type { Donnees } from '../donnees/chargement';
+import { lireStatique, type Donnees } from '../donnees/chargement';
 import { categorieDanger, couleurQualite } from '../donnees/format';
-import type { EtatOuverture, OptionAcces, Terrain } from '../types/contrats';
+import type { Batiments, EtatOuverture, OptionAcces, Terrain } from '../types/contrats';
 import { TYPE_SEGMENT, emprise, estFermee, type Emprise, type VueFace } from './donneesCarte';
 import { RATIO, dessinerPastille } from './imagesCarte';
 import { installerHiverSimule } from './hiverSimule';
-import { DEM_TUILES, HIVER_SIMULE, POLICE, opaciteFaces, style } from './styleCarte';
+import { COULEUR_BATIMENTS, DEM_TUILES, HIVER_SIMULE, POLICE, opaciteFaces, style } from './styleCarte';
 
 /** Pilote de la carte. Seul fichier qui importe MapLibre : il est chargé en différé. */
 setWorkerUrl(adresseOuvrier);
@@ -109,7 +109,32 @@ export class Moteur {
     moteur.ajouterCourbes();
     moteur.donneesStatiques(donnees);
     moteur.ecouter();
+    void moteur.chargerBatiments();
     return moteur;
+  }
+
+  /** Les bâtiments ne servent qu'au décor : sans eux, la carte reste entière. */
+  private async chargerBatiments() {
+    const b = await lireStatique<Batiments>('batiments.json', async (r) => {
+      const x = (await r.json()) as Batiments;
+      return Array.isArray(x?.hauteurs) && Array.isArray(x?.contours) && x.hauteurs.length === x.contours.length ? x : null;
+    }).catch(() => null);
+    if (!b) { console.debug('[carte] bâtiments indisponibles'); return; }
+    const [ox, oy] = b.origine;
+    const features: Feature[] = b.contours.map((anneaux, i) => ({
+      type: 'Feature', properties: { h: b.hauteurs[i] },
+      geometry: {
+        type: 'Polygon',
+        coordinates: anneaux.map((v) => {
+          const pts: [number, number][] = [];
+          let u = 0, w = 0;
+          for (let k = 0; k < v.length; k += 2) { u += v[k]; w += v[k + 1]; pts.push([ox + u * b.pas, oy + w * b.pas]); }
+          pts.push(pts[0]);   // le point de fermeture n'est pas dans le fichier
+          return pts;
+        }),
+      },
+    }));
+    this.source('batiments').setData({ type: 'FeatureCollection', features });
   }
 
   detruire(): void {
@@ -230,6 +255,9 @@ export class Moteur {
       this.carte.setPaintProperty(id, 'text-color', photo ? '#ffffff' : id === 'sommets' ? ['match', ['get', 'type'], ['lac', 'glacier'], '#1f5f9c', '#10263b'] : '#10263b');
       this.carte.setPaintProperty(id, 'text-halo-color', photo ? 'rgba(8,20,34,0.8)' : 'rgba(255,255,255,0.88)');
     }
+    const teinte = COULEUR_BATIMENTS[photo ? 'photo' : f === 'plan' ? 'plan' : 'hiver'];
+    this.carte.setPaintProperty('batiments', 'fill-extrusion-color', teinte.murs);
+    this.carte.setPaintProperty('batiments-toits', 'fill-extrusion-color', teinte.toits);
     this.carte.setPaintProperty('remontees', 'line-color', photo ? '#ffffff' : '#10263b');
     this.carte.setPaintProperty('remontees-fermees', 'line-color', photo ? '#c3ced9' : '#6f8499');
   }

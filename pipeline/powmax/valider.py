@@ -120,25 +120,50 @@ def controler_acces(acces, faces: dict, remontees, r: Rapport) -> None:
             r.exiger(isinstance(dessus, list) and all(x["face"] in faces and x["m"] > 0 for x in dessus), f"acces {i} : on ne sait pas quelles faces dominent ce trajet, relancer powmax.itineraires")
 
 
+def _anneaux_ok(liste) -> list[int]:
+    """Rangs des polygones mal codés : anneaux d'entiers, au moins trois points, par paires (forets.json, batiments.json)."""
+    entier = lambda v: isinstance(v, int) and not isinstance(v, bool)
+    anneau_ok = lambda a: isinstance(a, list) and len(a) >= 6 and len(a) % 2 == 0 and all(entier(v) for v in a)
+    return [i for i, f in enumerate(liste) if not (isinstance(f, list) and f and all(anneau_ok(a) for a in f))]
+
+
+def _origine_ok(x) -> bool:
+    o, pas = x.get("origine"), x.get("pas")
+    return isinstance(o, list) and len(o) == 2 and _bornes(o[0], -180, 180) and _bornes(o[1], -90, 90) and _bornes(pas, 1e-7, 1e-3)
+
+
 def controler_forets(forets, r: Rapport) -> None:
     """Fond « Hiver simulé » : sans forêts lisibles, il peindrait de la neige sur les arbres. Un avertissement seulement :
     le fond affiche alors sa panne, et les conditions du jour doivent paraître quand même."""
     if forets is None:
         return
-    o, pas = forets.get("origine"), forets.get("pas")
-    if not (isinstance(o, list) and len(o) == 2 and _bornes(o[0], -180, 180) and _bornes(o[1], -90, 90) and _bornes(pas, 1e-7, 1e-3)):
+    if not _origine_ok(forets):
         r.souhaiter(False, "forets : origine ou pas absents")
         return
-    entier = lambda v: isinstance(v, int) and not isinstance(v, bool)
-    anneau_ok = lambda a: isinstance(a, list) and len(a) >= 6 and len(a) % 2 == 0 and all(entier(v) for v in a)
     for cle in ("fermees", "ouvertes"):
         liste = forets.get(cle)
         if not isinstance(liste, list):
             r.souhaiter(False, f"forets : liste {cle} absente")
             continue
-        mal = [i for i, f in enumerate(liste) if not (isinstance(f, list) and f and all(anneau_ok(a) for a in f))]
+        mal = _anneaux_ok(liste)
         r.souhaiter(not mal, f"forets : {len(mal)} {cle} mal formées, dont la n° {mal[0] if mal else ''}")
     r.souhaiter(bool(forets.get("fermees")), "forets : aucune forêt fermée, le fond « Hiver simulé » serait faux")
+
+
+def controler_batiments(batiments, r: Rapport) -> None:
+    """Bâtiments du relief 3D : un défaut les retire de la carte, pas plus. Avertissement seulement."""
+    if batiments is None:
+        return
+    if not _origine_ok(batiments):
+        r.souhaiter(False, "batiments : origine ou pas absents")
+        return
+    h, c = batiments.get("hauteurs"), batiments.get("contours")
+    if not (isinstance(h, list) and isinstance(c, list) and len(h) == len(c)):
+        r.souhaiter(False, "batiments : hauteurs et contours absents ou de longueurs différentes")
+        return
+    r.souhaiter(all(_bornes(x, 1, 120) for x in h), "batiments : hauteur hors de 1 à 120 m")
+    mal = _anneaux_ok(c)
+    r.souhaiter(not mal, f"batiments : {len(mal)} contours mal formés, dont le n° {mal[0] if mal else ''}")
 
 
 def controler_zones(zones, r: Rapport) -> None:
@@ -380,6 +405,7 @@ def valider(direct: Path = DIRECT) -> Rapport:
     controler_acces(_lire(STATIQUE, "acces.json", r, bloquant=False), faces, remontees, r)
     controler_zones(_lire(STATIQUE, "zones.geojson", r, bloquant=False), r)
     controler_forets(_lire(STATIQUE, "forets.json", r, bloquant=False), r)
+    controler_batiments(_lire(STATIQUE, "batiments.json", r, bloquant=False), r)
     bulletin = _lire(direct, "bulletin.json", r)
     controler_bulletin(bulletin, r)
     conditions = _lire(direct, "conditions.json", r)
