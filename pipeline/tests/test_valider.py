@@ -5,7 +5,7 @@ import json
 
 import pytest
 from powmax.config import HEURES_CRENEAUX, JOURS_PREVISION, PARIS
-from powmax.valider import Rapport, _annexe, controler_acces, controler_bulletin, controler_conditions, controler_faces, controler_batiments, controler_forets, controler_tendance, controler_zones
+from powmax.valider import Rapport, _annexe, controler_acces, controler_bulletin, controler_conditions, controler_faces, controler_batiments, controler_forets, controler_routes, controler_tendance, controler_zones
 
 N = JOURS_PREVISION * len(HEURES_CRENEAUX)
 JOURS = [(dt.datetime.now(PARIS).date() + dt.timedelta(d)).isoformat() for d in range(JOURS_PREVISION)]
@@ -311,4 +311,13 @@ def test_batiments_mal_formes_avertissent_sans_bloquer():
     assert not r.erreurs and not r.avertissements
     r = Rapport()
     controler_batiments({"origine": [6.44, 45.19], "pas": 5e-6, "hauteurs": [6.5, 300], "contours": [[[0, 0, 5, 0, 0, 5]]]}, r)
+    assert not r.erreurs and r.avertissements
+
+
+def test_routes_mal_formees_avertissent_sans_bloquer():
+    r = Rapport()
+    controler_routes({"origine": [6.44, 45.19], "pas": 1e-5, "largeurs": [5.5], "traces": [[0, 0, 5, 0]]}, r)
+    assert not r.erreurs and not r.avertissements
+    r = Rapport()
+    controler_routes({"origine": [6.44, 45.19], "pas": 1e-5, "largeurs": [5.5, 6], "traces": [[0, 0, 5, 0], [1, 2, 3]]}, r)
     assert not r.erreurs and r.avertissements

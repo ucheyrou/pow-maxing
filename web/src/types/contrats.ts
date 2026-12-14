@@ -174,6 +174,23 @@ export interface Batiments {
   contours: number[][][];
 }
 
+/**
+ * routes.json : routes revêtues de la BD TOPO de l'IGN, déneigées sur le fond « Hiver simulé ». Même codage que
+ * forets.json, mais des lignes : premier point en unités depuis l'origine, puis écarts, dernier point compris.
+ */
+export interface Routes {
+  origine: [number, number];
+  pas: number;
+  largeurs: number[];           // m, largeur de chaussée au dixième ; estimée par le nombre de voies sinon
+  traces: number[][];           // au même rang que sa largeur ; au moins deux points
+}
+
+/**
+ * chemins.json : chemins, routes empierrées et sentiers de la BD TOPO, au format de `Routes`. L'hiver, ils restent
+ * enneigés mais dégagent un couloir dans la forêt (fond « Hiver simulé »).
+ */
+export type Chemins = Routes;
+
 // ───────────────────────────── DIRECT ─────────────────────────────
 
 /**

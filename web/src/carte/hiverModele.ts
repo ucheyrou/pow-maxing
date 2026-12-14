@@ -25,7 +25,7 @@ export const MODELE = {
   /** Une forêt ouverte compte pour `ouverte` d'une forêt fermée ; hauteur des arbres pour leur ombre (m). */
   ouverte: 0.6, hauteurArbres: 14,
   /** Lumière : ciel bleuté (seul dans l'ombre) et soleil chaud ; ensemble, une neige blanche qui ne brûle pas au soleil. */
-  ciel: [0.62, 0.67, 0.78], soleil: [0.3, 0.26, 0.17],
+  ciel: [0.5, 0.58, 0.74], soleil: [0.37, 0.31, 0.18],
 } as const;
 
 export const T = 256;           // côté d'une dalle
@@ -117,66 +117,98 @@ export interface Entrees {
   photo: Uint8ClampedArray;   // S × S × 4, photo IGN avec sa marge
   alt: Float32Array;          // S × S, altitudes (m), même grille
   foret: Float32Array;        // S × S, part de forêt 0 à 1
+  piste: Float32Array;        // S × S, piste damée 0 à 1 (OpenSkiMap)
+  route: Float32Array;        // S × S, route déneigée 0 à 1 (IGN)
+  couloir: Float32Array;      // S × S, couloir sans arbres 0 à 1 : chemin, ligne de remontée, piste
   ombre: Float32Array;        // T × T, ombre portée des crêtes
   m: number;                  // mètres par pixel
 }
 
 /** Repeint une dalle : T × T × 4 octets. */
-export function peindre({ photo, alt, foret, ombre, m }: Entrees): Uint8ClampedArray {
+export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: Entrees): Uint8ClampedArray {
   const luma = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) luma[i] = (0.3 * photo[4 * i] + 0.59 * photo[4 * i + 1] + 0.11 * photo[4 * i + 2]) / 255;
   const lisse = flou(alt, S, S, 1.2);
-  const large = flou(alt, S, S, borne(10 / m, 1, 10));          // une dizaine de mètres : l'échelle des bosses et des couloirs
+  const tasse = flou(alt, S, S, borne(3 / m, 1.2, 6));            // sous la dameuse : plus de petites bosses
+  const large = flou(alt, S, S, borne(10 / m, 1, 10));            // une dizaine de mètres : l'échelle des bosses et des couloirs
+  const cuvette = moyenne(alt, S, S, Math.round(borne(40 / m, 2, MARGE - 1)));   // le ciel éclaire moins le fond des creux
   // Fenêtres en mètres, pour que le rendu garde son caractère d'un zoom à l'autre.
-  const voisinage = moyenne(luma, S, S, Math.round(borne(7.5 / m, 1, 7)));   // un houppier est plus sombre que ses abords
   const fin = flou(luma, S, S, borne(5 / m, 0.7, 4));                       // grain de la photo : traces, murets, cailloux
-  // Houppiers : sombres dans la forêt. Leur ombre tombe à l'opposé du soleil, sur la neige.
+  // Arbres, vus sur la photo : sombres et grenus (les conifères sont gris-bleu, pas verts). Le contour des forêts de l'IGN englobe clairières, chemins et
+  // couloirs des remontées : il ne sert que d'indice. Hors forêt, les arbres isolés comptent aussi, sous 2 300 m.
+  const r1 = borne(1.2 / m, 0.5, 2), r3 = Math.round(borne(4 / m, 1, 5)), r15 = Math.round(borne(7.5 / m, 1, MARGE - 1));
+  const carre = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) carre[i] = luma[i] * luma[i];
+  const lt = flou(luma, S, S, r1);
+  const moyen = moyenne(luma, S, S, r3), moyCarre = moyenne(carre, S, S, r3), alentour = moyenne(luma, S, S, r15);
+  const brut = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) {
+    const seuil = 0.26 + 0.08 * foret[i];
+    const grenu = borne((Math.sqrt(Math.max(0, moyCarre[i] - moyen[i] * moyen[i])) - 0.02) / 0.025);   // l'eau, elle, est lisse
+    const limite = borne((2300 + 300 * foret[i] - alt[i]) / 150);
+    // Sombre dans l'absolu (forêt dense), ou plus sombre que le pré autour (arbre isolé, mélèze clair).
+    const sombre = Math.max(borne((seuil - lt[i]) / 0.07), borne((alentour[i] - lt[i] - 0.03) / 0.06) * borne((0.44 - lt[i]) / 0.06));
+    brut[i] = sombre * grenu * limite * (1 - 0.95 * couloir[i]);
+  }
+  // Un houppier est une masse, pas un contour : on bouche les trous entre ses bords.
+  const plein = flou(brut, S, S, borne(0.6 / m, 0.4, 1));
   const houppier = new Float32Array(S * S);
-  for (let i = 0; i < S * S; i++) houppier[i] = foret[i] * (1 - borne((luma[i] - voisinage[i] + 0.02) / 0.07));
+  for (let i = 0; i < S * S; i++) houppier[i] = borne(1.5 * plein[i]);
   const { dx, dy } = soleilImage();
   const longueur = Math.min(MARGE - 1, Math.round(MODELE.hauteurArbres / Math.tan(MODELE.hauteurSoleil / DEG) / m * 0.6));
 
   const az = MODELE.azimutSoleil / DEG, el = MODELE.hauteurSoleil / DEG;
   const sx = Math.sin(az), sy = Math.cos(az), se = Math.sin(el), ce = Math.cos(el);
   const out = new Uint8ClampedArray(T * T * 4);
-  const [cr, cg, cb] = MODELE.ciel, [sr, sg, sb] = MODELE.soleil;
+  const ciel = MODELE.ciel, sol = MODELE.soleil, moyCiel = (ciel[0] + ciel[1] + ciel[2]) / 3;
+  const blanc = [0, 0, 0], sec = [0, 0, 0];
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
       const X = x + MARGE, Y = y + MARGE, i = Y * S + X, o = y * T + x;
-      // Relief
-      const gx = (lisse[i + 1] - lisse[i - 1]) / (2 * m);
-      const gy = (lisse[i + S] - lisse[i - S]) / (2 * m);                       // vers le sud
+      const a = alt[i], l = luma[i], pi = piste[i], ro = route[i] * borne((2450 - a) / 100);   // au-dessus des stations, rien n'est déneigé
+      // Relief : la piste damée est plus lisse que la neige autour.
+      const gx = ((lisse[i + 1] - lisse[i - 1]) * (1 - pi) + (tasse[i + 1] - tasse[i - 1]) * pi) / (2 * m);
+      const gy = ((lisse[i + S] - lisse[i - S]) * (1 - pi) + (tasse[i + S] - tasse[i - S]) * pi) / (2 * m);   // vers le sud
       const g = Math.hypot(gx, gy), pente = Math.atan(g) * DEG;
       const direct = Math.max(0, (-gx * sx + gy * sy) * ce + se) / Math.sqrt(g * g + 1);
       const bombe = -(large[i - 1] + large[i + 1] + large[i - S] + large[i + S] - 4 * large[i]) / (m * m) * 100;   // > 0 sur une bosse
-      const a = alt[i], l = luma[i];
-      // Où la neige tient
+      // Où la neige tient : jamais sur les barres raides, mieux dans les couloirs que sur les éperons.
       const penteNue = MODELE.penteNue - MODELE.creux * borne(bombe / 1.5, -1, 1);
-      let n = lisser((a - MODELE.altNulle) / (MODELE.altPleine - MODELE.altNulle)) * borne((penteNue - pente) / MODELE.transition);
+      let n = lisser((a - MODELE.altNulle) / (MODELE.altPleine - MODELE.altNulle));
+      // Bord de la neige net, en plaques : ce qui est clair sur la photo se couvre d'abord, le rocher sombre reste.
+      n *= lisser(((penteNue - pente) / MODELE.transition - 0.5) * 1.3 + 0.5 + 1.2 * (l - fin[i]) + 0.5 * (l - 0.35));
       const sud = borne(-gy / Math.max(g, 1e-6)) * borne(g / 0.25);              // versant tourné vers le sud
       n *= 1 - MODELE.fonteSud * sud * borne((MODELE.altSud - a) / 600);
-      const vent = borne((bombe - MODELE.bombeVent) / MODELE.echelleVent) * borne((a - MODELE.altVent) / 500);
+      const vent = borne((bombe - MODELE.bombeVent) / MODELE.echelleVent) * borne((a - MODELE.altVent) / 500) * (1 - pi);
       n *= 1 - 0.85 * vent * (0.3 + 0.7 * borne((0.45 - l) / 0.2));
-      const trouee = borne((l - voisinage[i] + 0.02) / 0.07);
-      n *= 1 - foret[i] * (0.62 - 0.55 * trouee);
+      n *= 1 - 0.93 * houppier[i];
+      // Neige accrochée aux branches : les parties éclairées des houppiers blanchissent.
+      n = Math.max(n, 0.55 * houppier[i] * borne((l - fin[i]) / 0.05) * lisser((a - MODELE.altNulle) / 500));
+      n *= 1 - 0.8 * ro;                                                         // route déneigée, neige tassée sur les bords
       // Ombre des arbres : un houppier entre ce point et le soleil.
       let arbre = 0;
       for (let k = 1; k <= longueur; k++) {
         const j = Math.round(Y + k * dy) * S + Math.round(X + k * dx);
         arbre = Math.max(arbre, houppier[j] * (1 - (k - 1) / longueur));
       }
-      // Lumière reçue : soleil (sauf ombre portée et ombre des arbres) et ciel.
+      // Lumière reçue : soleil (sauf ombres portées) et ciel (moins au fond des creux).
       const d = direct / se;   // 1 sur le plat ; jusqu'à 2,7 face au soleil, adouci pour garder le modelé
       const soleil = (d / (0.4 + 0.6 * d)) * (1 - 0.88 * ombre[o]) * (1 - 0.65 * arbre);
-      const grain = 1 + 0.4 * (l - fin[i]);
-      // Rocher en lumière d'hiver ; un voile de neige reste plaqué sur les rochers à l'ombre.
-      const voile = 0.16 * (1 - Math.min(1, soleil)) * borne((pente - 30) / 20) * (1 - foret[i]);
+      const voute = 1 - 0.22 * borne((cuvette[i] - a) / (25 + 2 * m));
+      // La neige garde les petites ombres de la photo (bosses, blocs) mais pas ses traits clairs (chemins d'été) ; la piste damée, rien.
+      const grain = 1 + 0.3 * borne(l - fin[i], -0.1, 0.02) * (1 - pi) + 0.02 * pi;
+      // Un voile de neige reste plaqué sur les rochers, surtout à l'ombre.
+      const voile = (0.08 + 0.12 * (1 - Math.min(1, soleil))) * borne((pente - 30) / 20) * (1 - houppier[i]) * (1 - ro);
+      // Ce qui n'est pas sous la neige : herbe d'été jaunie par l'hiver, conifères sombres, asphalte mouillé.
+      const pr = photo[4 * i] / 255, pg = photo[4 * i + 1] / 255, pb = photo[4 * i + 2] / 255;
+      const jauni = (1 - houppier[i]) * 0.55;
+      sec[0] = pr + (l * 1.08 - pr) * jauni; sec[1] = pg + (l * 0.98 - pg) * jauni; sec[2] = pb + (l * 0.8 - pb) * jauni;
       for (let c = 0; c < 3; c++) {
-        const p = photo[4 * i + c] / 255, ciel = c === 0 ? cr : c === 1 ? cg : cb, sol = c === 0 ? sr : c === 1 ? sg : sb;
-        const blanc = (ciel + soleil * sol) * grain;
-        const roche = (0.75 * p + 0.25 * l) * (0.62 * ciel / 0.69 + 0.45 * soleil);
-        const v = roche * (1 - n) + blanc * n;
-        out[4 * o + c] = 255 * (v * (1 - voile) + blanc * voile);
+        blanc[c] = (ciel[c] * voute + soleil * sol[c]) * grain;
+        const lumiere = 0.62 * ciel[c] * voute / moyCiel + 0.45 * soleil;
+        const surface = Math.pow(0.75 * sec[c] + 0.25 * l, 1.35) * (1 - 0.2 * houppier[i]) * (1 - ro) + (0.34 + 0.2 * l) * ro;   // roche humide, conifères sombres
+        const v = surface * lumiere * (1 - n) + blanc[c] * n;
+        out[4 * o + c] = 255 * (v * (1 - voile) + blanc[c] * voile);
       }
       out[4 * o + 3] = 255;
     }

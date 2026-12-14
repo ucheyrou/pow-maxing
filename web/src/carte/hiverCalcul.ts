@@ -4,7 +4,7 @@
  */
 import { flou, MARGE, MODELE, ombresPortees, peindre, S, T } from './hiverModele';
 
-interface Adresses { photo: string; relief: string; forets: string }
+interface Adresses { photo: string; relief: string; forets: string; pistes: string; routes: string; chemins: string; remontees: string; batiments: string }
 export type Demande = { id: number; z: number; x: number; y: number; adresses: Adresses } | { annuler: number };
 export type Reponse = { id: number; image: ImageBitmap } | { id: number; erreur: string };
 
@@ -208,6 +208,84 @@ async function zoneForet(a: Adresses, z: number, x: number, y: number): Promise<
   return flou(part, S, S, 0.8);
 }
 
+// ───────── pistes damées et routes déneigées ─────────
+
+/** Une ligne en Web Mercator normalisé, sa largeur (m) et son emprise. */
+interface Ligne { p: Float64Array; largeur: number; x0: number; y0: number; x1: number; y1: number }
+const LARGEUR_PISTE: Record<string, number> = { verte: 30, bleue: 30, rouge: 26, noire: 24 };   // les itinéraires ne sont pas damés
+
+function ligne(coords: [number, number][], largeur: number): Ligne {
+  const p = new Float64Array(coords.length * 2);
+  let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+  coords.forEach(([lon, lat], k) => {
+    const X = mx(lon), Y = my(lat);
+    p[2 * k] = X; p[2 * k + 1] = Y;
+    x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+  });
+  return { p, largeur, x0, y0, x1, y1 };
+}
+
+/** Le décor n'est pas indispensable : sans ces lignes, la neige les recouvre, la carte ne tombe pas en panne. */
+type Brutes = { features?: { geometry?: { type: string; coordinates: [number, number][] }; properties?: Record<string, unknown> }[] };
+const lignesGeojson = (adresse: string, largeur: (p: Record<string, unknown>) => number | undefined): Promise<Ligne[]> =>
+  fetch(adresse).then((r) => (r.ok ? r.json() : null)).then((f: Brutes | null) => (f?.features ?? []).flatMap((x) => {
+    const l = largeur(x.properties ?? {});
+    return l && x.geometry?.type === 'LineString' && x.geometry.coordinates.length > 1 ? [ligne(x.geometry.coordinates, l)] : [];
+  })).catch(() => []);
+const lignesCodees = (adresse: string): Promise<Ligne[]> =>
+  fetch(adresse).then((r) => (r.ok ? r.json() : null)).then((f: { origine: [number, number]; pas: number; largeurs: number[]; traces: number[][] } | null) => {
+    if (!f || !Array.isArray(f.traces) || !Array.isArray(f.largeurs)) return [];
+    return f.traces.map((v, k) => {
+      const c: [number, number][] = [];
+      let u = 0, w = 0;
+      for (let j = 0; j < v.length; j += 2) { u += v[j]; w += v[j + 1]; c.push([f.origine[0] + u * f.pas, f.origine[1] + w * f.pas]); }
+      return ligne(c, f.largeurs[k]);
+    });
+  }).catch(() => []);
+/** Couloir déboisé sous une remontée (m) ; un téléphérique passe haut, au-dessus des arbres. */
+const COULOIR_REMONTEE: Record<string, number> = { telesiege: 20, telecabine: 18, teleski: 10, funiculaire: 8, tapis: 6, autre: 8 };
+const charges = new Map<string, Promise<Ligne[]>>();
+const lignes = (cle: string, faire: () => Promise<Ligne[]>) => { let p = charges.get(cle); if (!p) { p = faire(); charges.set(cle, p); } return p; };
+const chargerPistes = (a: string) => lignes('pistes', () => lignesGeojson(a, (p) => LARGEUR_PISTE[String(p.difficulte)]));
+const chargerRemontees = (a: string) => lignes('remontees', () => lignesGeojson(a, (p) => COULOIR_REMONTEE[String(p.type)]));
+const chargerRoutes = (a: string) => lignes('routes', () => lignesCodees(a));
+const chargerChemins = (a: string) => lignes('chemins', () => lignesCodees(a));
+/** Bâtiments : sur la photo d'été, leur toit et leur ombre passeraient pour des arbres. On les dégage, abords compris. */
+const chargerBatiments = (a: string) => lignes('batiments', () =>
+  fetch(a).then((r) => (r.ok ? r.json() : null)).then((f: { origine: [number, number]; pas: number; contours: number[][][] } | null) => {
+    if (!f || !Array.isArray(f.contours)) return [];
+    return f.contours.map((anneaux) => {
+      const v = anneaux[0], c: [number, number][] = [];
+      let u = 0, w = 0;
+      for (let j = 0; j < v.length; j += 2) { u += v[j]; w += v[j + 1]; c.push([f.origine[0] + u * f.pas, f.origine[1] + w * f.pas]); }
+      c.push(c[0]);
+      return ligne(c, 12);   // le contour, tracé large : couvre le bâtiment et son ombre portée
+    });
+  }).catch(() => []));
+
+/** Part de chaque pixel de la zone couverte par les lignes, bords adoucis sur `doux` mètres. */
+function zoneLignes(lignes: Ligne[], z: number, x: number, y: number, m: number, doux: number): Float32Array {
+  const n = 2 ** z, w = T * n, ox = x * T - MARGE, oy = y * T - MARGE;
+  const marge = 60 / (m * w);   // une ligne large déborde de son emprise
+  const ax = ox / w - marge, ay = oy / w - marge, bx = (ox + S) / w + marge, by = (oy + S) / w + marge;
+  const part = new Float32Array(S * S);
+  const utiles = lignes.filter((l) => !(l.x1 < ax || l.x0 > bx || l.y1 < ay || l.y0 > by));
+  if (!utiles.length) return part;
+  const toile = new OffscreenCanvas(S, S);
+  const ctx = toile.getContext('2d', { willReadFrequently: true })!;
+  ctx.strokeStyle = '#ff0000'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const l of utiles) {
+    ctx.lineWidth = Math.max(1, l.largeur / m);
+    ctx.beginPath();
+    ctx.moveTo(l.p[0] * w - ox, l.p[1] * w - oy);
+    for (let k = 2; k < l.p.length; k += 2) ctx.lineTo(l.p[k] * w - ox, l.p[k + 1] * w - oy);
+    ctx.stroke();
+  }
+  const px = ctx.getImageData(0, 0, S, S).data;
+  for (let i = 0; i < S * S; i++) part[i] = px[4 * i] / 255;
+  return flou(part, S, S, borne(doux / m, 0.6, 8));
+}
+
 // ───────── messages ─────────
 
 const annulees = new Set<number>();
@@ -217,11 +295,20 @@ portee.onmessage = async (e: MessageEvent<Demande>) => {
   if ('annuler' in d) { annulees.add(d.annuler); return; }
   const { id, z, x, y, adresses } = d;
   try {
-    const [photo, alt, foret, ombrePortee] = await Promise.all([
+    const [photo, alt, foret, ombrePortee, lPistes, lRoutes, lChemins, lRemontees, lBatiments] = await Promise.all([
       zonePhoto(adresses, z, x, y), zoneRelief(adresses, z, x, y), zoneForet(adresses, z, x, y), ombre(adresses, z, x, y),
+      chargerPistes(adresses.pistes), chargerRoutes(adresses.routes), chargerChemins(adresses.chemins), chargerRemontees(adresses.remontees), chargerBatiments(adresses.batiments),
     ]);
     if (annulees.delete(id)) return;   // la carte n'en veut plus : inutile de calculer
-    const out = peindre({ photo, alt, foret, ombre: ombrePortee, m: metresParPixel(z, y) });
+    const m = metresParPixel(z, y);
+    const piste = zoneLignes(lPistes, z, x, y, m, 4), route = zoneLignes(lRoutes, z, x, y, m, 1.2);
+    const chemin = zoneLignes(lChemins, z, x, y, m, 1.5), remontee = zoneLignes(lRemontees, z, x, y, m, 3), bati = zoneLignes(lBatiments, z, x, y, m, 2);
+    const couloir = new Float32Array(piste.length);
+    for (let i = 0; i < piste.length; i++) {
+      piste[i] *= 0.9;
+      couloir[i] = Math.max(piste[i], route[i], chemin[i], remontee[i], bati[i]);
+    }
+    const out = peindre({ photo, alt, foret, piste, route, couloir, ombre: ombrePortee, m });
     const image = await createImageBitmap(new ImageData(out as Uint8ClampedArray<ArrayBuffer>, T, T));
     portee.postMessage({ id, image } satisfies Reponse, [image]);
   } catch (err) {

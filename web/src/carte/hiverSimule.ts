@@ -39,7 +39,8 @@ export function dalle(z: number, x: number, y: number, signal?: AbortSignal): Pr
       w.postMessage({ annuler: id } satisfies Demande);
       ko(new DOMException('abandonnée', 'AbortError'));
     }, { once: true });
-    const adresses = { photo: ORTHO_TUILES, relief: DEM_TUILES, forets: adresseStatique('forets.json') };
+    const adresses = { photo: ORTHO_TUILES, relief: DEM_TUILES, forets: adresseStatique('forets.json'), pistes: adresseStatique('pistes.geojson'), routes: adresseStatique('routes.json'),
+      chemins: adresseStatique('chemins.json'), remontees: adresseStatique('remontees.geojson'), batiments: adresseStatique('batiments.json') };
     w.postMessage({ id, z, x, y, adresses } satisfies Demande);
   });
 }

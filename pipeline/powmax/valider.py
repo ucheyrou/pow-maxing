@@ -166,6 +166,23 @@ def controler_batiments(batiments, r: Rapport) -> None:
     r.souhaiter(not mal, f"batiments : {len(mal)} contours mal formés, dont le n° {mal[0] if mal else ''}")
 
 
+def controler_routes(routes, r: Rapport, nom: str = "routes") -> None:
+    """Routes déneigées et chemins du fond « Hiver simulé » : un défaut les retire du décor, pas plus. Avertissement seulement."""
+    if routes is None:
+        return
+    if not _origine_ok(routes):
+        r.souhaiter(False, f"{nom} : origine ou pas absents")
+        return
+    l, t = routes.get("largeurs"), routes.get("traces")
+    if not (isinstance(l, list) and isinstance(t, list) and len(l) == len(t)):
+        r.souhaiter(False, f"{nom} : largeurs et traces absentes ou de longueurs différentes")
+        return
+    r.souhaiter(all(_bornes(x, 1, 40) for x in l), f"{nom} : largeur hors de 1 à 40 m")
+    entier = lambda v: isinstance(v, int) and not isinstance(v, bool)
+    mal = [i for i, a in enumerate(t) if not (isinstance(a, list) and len(a) >= 4 and len(a) % 2 == 0 and all(entier(v) for v in a))]
+    r.souhaiter(not mal, f"{nom} : {len(mal)} tracés mal formés, dont le n° {mal[0] if mal else ''}")
+
+
 def controler_zones(zones, r: Rapport) -> None:
     for z in (zones or {}).get("features", []):
         p = z["properties"]
@@ -406,6 +423,8 @@ def valider(direct: Path = DIRECT) -> Rapport:
     controler_zones(_lire(STATIQUE, "zones.geojson", r, bloquant=False), r)
     controler_forets(_lire(STATIQUE, "forets.json", r, bloquant=False), r)
     controler_batiments(_lire(STATIQUE, "batiments.json", r, bloquant=False), r)
+    controler_routes(_lire(STATIQUE, "routes.json", r, bloquant=False), r)
+    controler_routes(_lire(STATIQUE, "chemins.json", r, bloquant=False), r, "chemins")
     bulletin = _lire(direct, "bulletin.json", r)
     controler_bulletin(bulletin, r)
     conditions = _lire(direct, "conditions.json", r)

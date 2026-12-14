@@ -12,7 +12,7 @@ import type { Batiments, EtatOuverture, OptionAcces, Terrain } from '../types/co
 import { TYPE_SEGMENT, emprise, estFermee, type Emprise, type VueFace } from './donneesCarte';
 import { RATIO, dessinerPastille } from './imagesCarte';
 import { installerHiverSimule } from './hiverSimule';
-import { COULEUR_BATIMENTS, DEM_TUILES, HIVER_SIMULE, POLICE, opaciteFaces, style } from './styleCarte';
+import { COULEUR_BATIMENTS, DEM_TUILES, mursBatiments, HIVER_SIMULE, POLICE, opaciteFaces, style } from './styleCarte';
 
 /** Pilote de la carte. Seul fichier qui importe MapLibre : il est chargé en différé. */
 setWorkerUrl(adresseOuvrier);
@@ -256,7 +256,7 @@ export class Moteur {
       this.carte.setPaintProperty(id, 'text-halo-color', photo ? 'rgba(8,20,34,0.8)' : 'rgba(255,255,255,0.88)');
     }
     const teinte = COULEUR_BATIMENTS[photo ? 'photo' : f === 'plan' ? 'plan' : 'hiver'];
-    this.carte.setPaintProperty('batiments', 'fill-extrusion-color', teinte.murs);
+    this.carte.setPaintProperty('batiments', 'fill-extrusion-color', mursBatiments(teinte));
     this.carte.setPaintProperty('batiments-toits', 'fill-extrusion-color', teinte.toits);
     this.carte.setPaintProperty('remontees', 'line-color', photo ? '#ffffff' : '#10263b');
     this.carte.setPaintProperty('remontees-fermees', 'line-color', photo ? '#c3ced9' : '#6f8499');

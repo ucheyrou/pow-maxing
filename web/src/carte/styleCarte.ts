@@ -20,8 +20,13 @@ const vide = { type: 'FeatureCollection' as const, features: [] };
 const cache = { visibility: 'none' as const };
 /** Teinte des bâtiments selon le fond : neige sur les toits en hiver, crépi et tuiles sur la photo d'été. */
 export const COULEUR_BATIMENTS = {
-  hiver: { murs: '#d2c6b4', toits: '#ffffff' }, photo: { murs: '#cfc6b8', toits: '#a99f94' }, plan: { murs: '#d8d4ce', toits: '#e6e3df' },
+  hiver: { bois: '#9c7f5f', crepi: '#d8cdbd', toits: '#ffffff' },
+  photo: { bois: '#a08566', crepi: '#cfc6b8', toits: '#a99f94' },
+  plan: { bois: '#d8d4ce', crepi: '#d8d4ce', toits: '#e6e3df' },
 } as const;
+/** Chalets bas en bois, immeubles en crépi : la hauteur de l'IGN suffit à les distinguer. */
+export const mursBatiments = (t: { bois: string; crepi: string }): ExpressionSpecification =>
+  ['step', ['get', 'h'], t.bois, 11, t.crepi];
 const TOIT = 0.6;   // épaisseur du toit, m
 
 /** Opacité du remplissage des faces. `plein` baisse quand une surcouche colore déjà tout. */
@@ -46,7 +51,7 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
     version: 8,
     // Soleil d'hiver au sud-sud-est, comme dans le fond « Hiver simulé » : murs sud clairs, murs nord dans l'ombre.
     light: { anchor: 'map', position: [1.15, 160, 35], color: '#ffffff', intensity: 0.35 },
-    sky: { 'sky-color': '#bcd8ef', 'horizon-color': '#e8f1f8', 'fog-color': '#eaf1f7', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 },
+    sky: { 'sky-color': '#7fabe0', 'horizon-color': '#dce8f4', 'fog-color': '#e6eef6', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 },
     sources: {
       relief: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 12 },
       ombrage: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 14 },
@@ -130,7 +135,7 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
         // Bâtiments de l'IGN à leur hauteur mesurée : toits enneigés sur les fonds d'hiver (couleur réglée par fond()).
         id: 'batiments', type: 'fill-extrusion', source: 'batiments', minzoom: 13,
         paint: {
-          'fill-extrusion-color': COULEUR_BATIMENTS.hiver.murs, 'fill-extrusion-height': ['-', ['get', 'h'], TOIT], 'fill-extrusion-base': 0,
+          'fill-extrusion-color': mursBatiments(COULEUR_BATIMENTS.hiver), 'fill-extrusion-height': ['-', ['get', 'h'], TOIT], 'fill-extrusion-base': 0,
           'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, 1], 'fill-extrusion-vertical-gradient': true,
         },
       },

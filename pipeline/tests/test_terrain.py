@@ -188,3 +188,61 @@ def test_batiments_pour_relief_3d():
     # Le fichier publié, lui, couvre bien le domaine.
     publie = lire("batiments.json")
     assert publie["origine"] == [EMPRISE[0], EMPRISE[1]] and len(publie["hauteurs"]) == len(publie["contours"]) > 20_000
+
+
+def test_routes_deneigees_pour_hiver_simule():
+    """Une route se relit au pas près, dernier point compris ; chemins, tunnels, routes fermées l'hiver et routes
+    de service d'altitude (col de la Loze) restent sous la neige."""
+    from powmax.terrain.routes import PAS, construire
+    rue = [[6.58, 45.30], [6.581, 45.3004], [6.581000001, 45.3004], [6.5825, 45.3011]]   # 3e point en double au pas près
+    loin = [[6.70, 45.45], [6.702, 45.451]]                                              # à plus de 150 m de tout bâtiment
+    chalet = [[6.5805, 45.3008], [6.5806, 45.3008], [6.5806, 45.3009], [6.5805, 45.3008]]
+    route = lambda coords, typ="LineString", **p: {"geometry": {"type": typ, "coordinates": coords}, "properties": {
+        "nature": "Route à 1 chaussée", "etat_de_l_objet": "En service", "position_par_rapport_au_sol": "0",
+        "acces_vehicule_leger": "Libre", "importance": "5", "urbain": False, **p}}
+    r = construire([
+        route(rue, importance="3", nombre_de_voies=2),                  # 6 m estimés par les voies
+        route(loin, importance="2", largeur_de_chaussee=7.25),          # importante : gardée loin des bâtiments
+        route(rue),                                                     # desserte d'un chalet : 4 m par défaut
+        route([rue[:2], loin], "MultiLineString", importance="1", largeur_de_chaussee=40),   # deux tracés, 20 m au plus
+        route(loin),                                                    # petite route loin de tout
+        route(rue, acces_vehicule_leger="Restreint aux ayants droit"),  # route de service du domaine
+        route(rue, importance="3", nature="Chemin"),
+        route(rue, importance="3", nature="Route empierrée"),
+        route(rue, importance="3", position_par_rapport_au_sol="-1"),   # tunnel
+        route(rue, importance="3", periode_de_fermeture=[{"cycle": "Hiver"}]),
+        route([[6.58, 45.30], [6.580001, 45.300001]], importance="3"),  # un seul point une fois arrondi
+    ], [{"geometry": {"type": "Polygon", "coordinates": [chalet]}}])
+    assert r["pas"] == PAS and r["largeurs"] == [6.0, 7.2, 4.0, 20.0, 20.0] and len(r["traces"]) == 5
+    t = r["traces"][0]
+    x, y, pts = t[0], t[1], [(t[0], t[1])]
+    for dx, dy in zip(t[2::2], t[3::2]):
+        assert (dx, dy) != (0, 0)
+        x, y = x + dx, y + dy
+        pts.append((x, y))
+    relu = [(r["origine"][0] + px * PAS, r["origine"][1] + py * PAS) for px, py in pts]
+    sans_double = [rue[0], rue[1], rue[3]]
+    assert len(relu) == 3 and all(abs(u - v) <= PAS for p, q in zip(relu, sans_double) for u, v in zip(p, q))
+    # Le fichier publié couvre les villages du domaine.
+    publie = lire("routes.json")
+    assert publie["origine"] == [EMPRISE[0], EMPRISE[1]] and len(publie["largeurs"]) == len(publie["traces"]) > 1_000
+
+
+def test_chemins_pour_hiver_simule():
+    """Chemins, routes empierrées et sentiers gardés, hors tunnel ; largeur de l'IGN, sinon 4 m ou 2 m ; même codage que les routes."""
+    from powmax.terrain.routes import PAS, construire_chemins
+    ligne = [[6.58, 45.30], [6.581, 45.3004], [6.5825, 45.3011]]
+    chemin = lambda nature, **p: {"geometry": {"type": "LineString", "coordinates": ligne},
+                                  "properties": {"nature": nature, "etat_de_l_objet": "En service", "position_par_rapport_au_sol": "0", **p}}
+    c = construire_chemins([
+        chemin("Chemin"), chemin("Route empierrée", largeur_de_chaussee=3.04), chemin("Sentier"),
+        chemin("Chemin", largeur_de_chaussee=12), chemin("Sentier", largeur_de_chaussee=1),
+        chemin("Route à 1 chaussée"), chemin("Escalier"), chemin("Sentier", position_par_rapport_au_sol="-1"),
+        chemin("Chemin", etat_de_l_objet="En projet"),
+    ])
+    assert c["pas"] == PAS and c["largeurs"] == [4.0, 3.0, 2.0, 8.0, 1.5]
+    t = c["traces"][0]
+    fin = (c["origine"][0] + (t[0] + sum(t[2::2])) * PAS, c["origine"][1] + (t[1] + sum(t[3::2])) * PAS)
+    assert len(t) == 6 and all(abs(u - v) <= PAS for u, v in zip(fin, ligne[-1]))   # dernier point gardé
+    publie = lire("chemins.json")
+    assert publie["origine"] == [EMPRISE[0], EMPRISE[1]] and len(publie["largeurs"]) == len(publie["traces"]) > 5_000
