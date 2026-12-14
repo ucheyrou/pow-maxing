@@ -151,6 +151,18 @@ export interface Terrain {
   stations: IdStation[];
 }
 
+/**
+ * forets.json : forêts de la BD TOPO de l'IGN, pour le fond « Hiver simulé » (la neige s'y voit entre les arbres).
+ * Un anneau : premier point en unités depuis `origine`, puis écarts au point précédent, [x0, y0, dx1, dy1, …],
+ * 1 unité = `pas` degré. Une forêt : [anneau extérieur, trous…].
+ */
+export interface Forets {
+  origine: [number, number];
+  pas: number;
+  fermees: number[][][];        // forêt fermée et bois
+  ouvertes: number[][][];       // forêt ouverte : plus de neige entre les arbres
+}
+
 // ───────────────────────────── DIRECT ─────────────────────────────
 
 /**

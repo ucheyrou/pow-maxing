@@ -6,6 +6,9 @@ const ign = (couche: string, format: 'png' | 'jpeg') =>
 const IGN = '© <a href="https://geoservices.ign.fr" target="_blank" rel="noopener">IGN</a>';
 const OSM = '© <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> / <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 export const DEM_TUILES = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
+export const ORTHO_TUILES = ign('ORTHOIMAGERY.ORTHOPHOTOS', 'jpeg');
+/** Protocole du fond « Hiver simulé », calculé dans le navigateur (hiverSimule.ts). */
+export const HIVER_SIMULE = 'hiver-simule';
 const DEM_JSON = 'https://tiles.mapterhorn.com/tilejson.json';
 
 /** MapLibre dessine sans serveur de polices : il prend celles de la page (le premier nom donne la graisse). */
@@ -40,7 +43,9 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
     sources: {
       relief: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 12 },
       ombrage: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 14 },
-      photo: { type: 'raster', tiles: [ign('ORTHOIMAGERY.ORTHOPHOTOS', 'jpeg')], tileSize: 256, maxzoom: 19, attribution: IGN },
+      photo: { type: 'raster', tiles: [ORTHO_TUILES], tileSize: 256, maxzoom: 19, attribution: IGN },
+      // Au-delà du niveau 17, la carte agrandit : le relief ne dirait rien de plus fin.
+      [HIVER_SIMULE]: { type: 'raster', tiles: [`${HIVER_SIMULE}://{z}/{x}/{y}`], tileSize: 256, minzoom: 9, maxzoom: 17, bounds: emprise, attribution: `${IGN}, hiver simulé` },
       plan: { type: 'raster', tiles: [ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'png')], tileSize: 256, maxzoom: 18, attribution: IGN },
       pentes: { type: 'raster', tiles: [ign('GEOGRAPHICALGRIDSYSTEMS.SLOPES.MOUNTAIN', 'png')], tileSize: 256, maxzoom: 17, bounds: emprise, attribution: IGN },
       rando: { type: 'raster', tiles: [ign('TRACES.RANDO.HIVERNALE', 'png')], tileSize: 256, maxzoom: 16, minzoom: 10, bounds: emprise, attribution: IGN },
@@ -61,6 +66,7 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
         paint: { 'color-relief-color': ['interpolate', ['linear'], ['elevation'], 700, '#d3dfdc', 1400, '#dde6e6', 1900, '#e9eff3', 2500, '#f5f8fb', 3200, '#ffffff'] },
       },
       { id: 'photo', type: 'raster', source: 'photo', layout: cache, paint: { 'raster-saturation': -0.25 } },
+      { id: HIVER_SIMULE, type: 'raster', source: HIVER_SIMULE, layout: cache, paint: { 'raster-fade-duration': 150 } },
       { id: 'plan', type: 'raster', source: 'plan', layout: cache, paint: { 'raster-saturation': -0.3, 'raster-opacity': 0.9 } },
       {
         id: 'ombres', type: 'hillshade', source: 'ombrage',

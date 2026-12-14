@@ -120,6 +120,27 @@ def controler_acces(acces, faces: dict, remontees, r: Rapport) -> None:
             r.exiger(isinstance(dessus, list) and all(x["face"] in faces and x["m"] > 0 for x in dessus), f"acces {i} : on ne sait pas quelles faces dominent ce trajet, relancer powmax.itineraires")
 
 
+def controler_forets(forets, r: Rapport) -> None:
+    """Fond « Hiver simulé » : sans forêts lisibles, il peindrait de la neige sur les arbres. Un avertissement seulement :
+    le fond affiche alors sa panne, et les conditions du jour doivent paraître quand même."""
+    if forets is None:
+        return
+    o, pas = forets.get("origine"), forets.get("pas")
+    if not (isinstance(o, list) and len(o) == 2 and _bornes(o[0], -180, 180) and _bornes(o[1], -90, 90) and _bornes(pas, 1e-7, 1e-3)):
+        r.souhaiter(False, "forets : origine ou pas absents")
+        return
+    entier = lambda v: isinstance(v, int) and not isinstance(v, bool)
+    anneau_ok = lambda a: isinstance(a, list) and len(a) >= 6 and len(a) % 2 == 0 and all(entier(v) for v in a)
+    for cle in ("fermees", "ouvertes"):
+        liste = forets.get(cle)
+        if not isinstance(liste, list):
+            r.souhaiter(False, f"forets : liste {cle} absente")
+            continue
+        mal = [i for i, f in enumerate(liste) if not (isinstance(f, list) and f and all(anneau_ok(a) for a in f))]
+        r.souhaiter(not mal, f"forets : {len(mal)} {cle} mal formées, dont la n° {mal[0] if mal else ''}")
+    r.souhaiter(bool(forets.get("fermees")), "forets : aucune forêt fermée, le fond « Hiver simulé » serait faux")
+
+
 def controler_zones(zones, r: Rapport) -> None:
     for z in (zones or {}).get("features", []):
         p = z["properties"]
@@ -358,6 +379,7 @@ def valider(direct: Path = DIRECT) -> Rapport:
         _lire(STATIQUE, nom, r, bloquant=False)
     controler_acces(_lire(STATIQUE, "acces.json", r, bloquant=False), faces, remontees, r)
     controler_zones(_lire(STATIQUE, "zones.geojson", r, bloquant=False), r)
+    controler_forets(_lire(STATIQUE, "forets.json", r, bloquant=False), r)
     bulletin = _lire(direct, "bulletin.json", r)
     controler_bulletin(bulletin, r)
     conditions = _lire(direct, "conditions.json", r)

@@ -5,7 +5,7 @@ import json
 
 import pytest
 from powmax.config import HEURES_CRENEAUX, JOURS_PREVISION, PARIS
-from powmax.valider import Rapport, _annexe, controler_acces, controler_bulletin, controler_conditions, controler_faces, controler_tendance, controler_zones
+from powmax.valider import Rapport, _annexe, controler_acces, controler_bulletin, controler_conditions, controler_faces, controler_forets, controler_tendance, controler_zones
 
 N = JOURS_PREVISION * len(HEURES_CRENEAUX)
 JOURS = [(dt.datetime.now(PARIS).date() + dt.timedelta(d)).isoformat() for d in range(JOURS_PREVISION)]
@@ -294,3 +294,12 @@ def test_annexe_fausse_se_retire_sans_bloquer(tmp_path):
     r = Rapport()
     _annexe(tmp_path, "frise.json", controler_tendance, r)                      # absente : un simple avertissement
     assert not r.a_retirer and not r.erreurs and r.avertissements
+
+
+def test_forets_mal_formees_avertissent_sans_bloquer():
+    r = Rapport()
+    controler_forets({"origine": [6.44, 45.19], "pas": 2e-5, "fermees": [[[0, 0, 5, 0, 0, 5]]], "ouvertes": []}, r)
+    assert not r.erreurs and not r.avertissements
+    r = Rapport()
+    controler_forets({"origine": [6.44, 45.19], "pas": 2e-5, "fermees": [[[0, 0, 1.5]]], "ouvertes": []}, r)
+    assert not r.erreurs and r.avertissements

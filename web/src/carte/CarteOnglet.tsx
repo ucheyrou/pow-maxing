@@ -33,6 +33,7 @@ export function CarteOnglet({ donnees }: { donnees: Donnees }) {
   const [moteur, setMoteur] = useState<Moteur | null>(null);
   const [panne, setPanne] = useState(false);
   const [fond, setFond] = useState<Fond>('hiver');
+  const [panneFond, setPanneFond] = useState(false);
   const [couches, setCouches] = useState<Couches>({ faces: true, neige: false, danger: false, pentes: false, rando: false, pistes: true });
   const [relief, setRelief] = useState(true);
   const [panneauCouches, setPanneauCouches] = useState(false);
@@ -95,6 +96,7 @@ export function CarteOnglet({ donnees }: { donnees: Donnees }) {
     choisir: (id) => { if (id) choisirFace(id); },
     survoler: (id, point) => { setSurvolee(id); setBulle(id && point ? { id, ...point } : null); },
     survolerTrace: (pos) => { if (option) setDist(pos ? distanceSurTrace(option, pos) : null); },
+    fondEnPanne: () => setPanneFond(true),
   };
   const prete = donnees.faces !== null;
   useEffect(() => {
@@ -107,6 +109,7 @@ export function CarteOnglet({ donnees }: { donnees: Donnees }) {
         choisir: (id) => rappels.current.choisir(id),
         survoler: (id, p) => rappels.current.survoler(id, p),
         survolerTrace: (p) => rappels.current.survolerTrace(p),
+        fondEnPanne: () => rappels.current.fondEnPanne(),
       });
       if (annule) m.detruire();
       else {
@@ -120,7 +123,7 @@ export function CarteOnglet({ donnees }: { donnees: Donnees }) {
   }, [prete]);
 
   useEffect(() => { moteur?.domaine(donnees); }, [moteur, donnees]);
-  useEffect(() => { moteur?.fond(fond); }, [moteur, fond]);
+  useEffect(() => { moteur?.fond(fond); setPanneFond(false); }, [moteur, fond]);
   useEffect(() => { moteur?.couches(couches); }, [moteur, couches]);
   useEffect(() => { moteur?.relief3d(relief); }, [moteur, relief]);
   useEffect(() => { moteur?.choisir(idChoisie); }, [moteur, idChoisie]);
@@ -204,6 +207,16 @@ export function CarteOnglet({ donnees }: { donnees: Donnees }) {
           {panne && <p className="cx-attente cx-attente--panne">La carte ne peut pas s'afficher sur cet appareil. La liste des faces reste disponible.</p>}
           <Commandes ouvert={panneauCouches} ouvrir={setPanneauCouches} fond={fond} changerFond={setFond} couches={couches} basculer={basculer} relief={relief} changerRelief={setRelief} surcoucheAbsente={surcoucheAbsente} />
           <div className="cx-legende"><Legende /></div>
+          {fond === 'hiver-simule' && (
+            <p className={`cx-avis${panneFond ? ' cx-avis--panne' : ''}`} role="status">
+              {panneFond ? (
+                <>Hiver simulé incomplet : la photo de l'IGN, le relief ou le contour des forêts ne répond pas.{' '}
+                  <button className="cx-lien-bouton" onClick={() => setFond('hiver')}>Revenir au fond Hiver</button></>
+              ) : (
+                <><b>Image simulée</b> à partir de photos d'été de l'IGN : un plein hiver typique, pas la neige d'aujourd'hui.</>
+              )}
+            </p>
+          )}
           {vueBulle && bulle && (
             <div className="bulle" style={{ left: bulle.x, top: bulle.y }} role="presentation">
               <b>{vueBulle.face.nom}</b>

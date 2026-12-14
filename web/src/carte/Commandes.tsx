@@ -2,7 +2,9 @@ import { DEGRADE_QUALITE, categorieDanger } from '../donnees/format';
 import type { Couches, Fond } from './moteur';
 import { IcCouches, IcFermer } from './Icones';
 
-const FONDS: { id: Fond; nom: string }[] = [{ id: 'hiver', nom: 'Hiver' }, { id: 'photo', nom: 'Photo aérienne' }, { id: 'plan', nom: 'Plan IGN' }];
+const FONDS: { id: Fond; nom: string }[] = [
+  { id: 'hiver', nom: 'Hiver' }, { id: 'hiver-simule', nom: 'Hiver simulé' }, { id: 'photo', nom: 'Photo aérienne' }, { id: 'plan', nom: 'Plan IGN' },
+];
 const COUCHES: { id: keyof Couches; nom: string; aide: string }[] = [
   { id: 'faces', nom: 'Faces', aide: 'Neige et danger, face par face' },
   { id: 'neige', nom: 'Neige partout', aide: 'Estimation pour tout le domaine' },

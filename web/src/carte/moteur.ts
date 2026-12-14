@@ -11,17 +11,20 @@ import { categorieDanger, couleurQualite } from '../donnees/format';
 import type { EtatOuverture, OptionAcces, Terrain } from '../types/contrats';
 import { TYPE_SEGMENT, emprise, estFermee, type Emprise, type VueFace } from './donneesCarte';
 import { RATIO, dessinerPastille } from './imagesCarte';
-import { DEM_TUILES, POLICE, opaciteFaces, style } from './styleCarte';
+import { installerHiverSimule } from './hiverSimule';
+import { DEM_TUILES, HIVER_SIMULE, POLICE, opaciteFaces, style } from './styleCarte';
 
 /** Pilote de la carte. Seul fichier qui importe MapLibre : il est chargé en différé. */
 setWorkerUrl(adresseOuvrier);
 
-export type Fond = 'hiver' | 'photo' | 'plan';
+export type Fond = 'hiver' | 'hiver-simule' | 'photo' | 'plan';
 export interface Couches { faces: boolean; neige: boolean; danger: boolean; pentes: boolean; rando: boolean; pistes: boolean }
 export interface Rappels {
   choisir: (id: string | null) => void;
   survoler: (id: string | null, point: { x: number; y: number } | null) => void;
   survolerTrace: (position: [number, number] | null) => void;
+  /** Une tuile du fond « Hiver simulé » n'a pas pu être calculée : photo IGN, relief ou forêts absents. */
+  fondEnPanne: () => void;
 }
 
 const DOMAINE: Emprise = [6.42, 45.18, 6.75, 45.5];
@@ -47,6 +50,8 @@ export class Moteur {
   private relief = true;
   private marges: PaddingOptions;
   private zone: Emprise;
+  private fondActuel: Fond = 'hiver';
+  private couchesActuelles: Couches | null = null;
 
   private constructor(carte: CarteMapLibre, marges: PaddingOptions, zone: Emprise, rappels: Rappels) {
     this.carte = carte;
@@ -58,6 +63,7 @@ export class Moteur {
   static async creer(conteneur: HTMLElement, donnees: Donnees, marges: PaddingOptions, rappels: Rappels): Promise<Moteur> {
     const zone = emprise((donnees.faces?.features ?? []).map((f) => f.geometry)) ?? DOMAINE;
     const large: Emprise = [zone[0] - 0.12, zone[1] - 0.1, zone[2] + 0.12, zone[3] + 0.1];
+    installerHiverSimule();
     const carte = new CarteMapLibre({
       container: conteneur,
       style: style(large),
@@ -78,7 +84,11 @@ export class Moteur {
     const moteur = new Moteur(carte, marges, zone, rappels);
     moteur.voler(zone, 0, 45, (z) => z + GAIN_INCLINAISON, 0);
     // Une tuile manquante ne doit pas remplir la console ni gêner l'utilisateur.
-    carte.on('error', (e) => console.debug('[carte]', e.error?.message));
+    carte.on('error', (e) => {
+      console.debug('[carte]', e.error?.message);
+      // Ce fond-là se calcule ici : sans photo, relief ou forêts, il ne montrerait rien de juste. Il faut le dire.
+      if ((e as { sourceId?: string }).sourceId === HIVER_SIMULE) rappels.fondEnPanne();
+    });
     carte.addControl(new NavigationControl({ visualizePitch: true, showCompass: true }), 'top-right');
     carte.addControl(new GeolocateControl({ trackUserLocation: true, positionOptions: { enableHighAccuracy: true } }), 'top-right');
     const petit = matchMedia('(max-width: 820px)').matches;
@@ -198,11 +208,16 @@ export class Moteur {
   }
 
   fond(f: Fond): void {
+    this.fondActuel = f;
+    if (this.couchesActuelles) this.couches(this.couchesActuelles);
     const photo = f === 'photo';
     this.voir('photo', photo);
+    this.voir(HIVER_SIMULE, f === 'hiver-simule');
     this.voir('plan', f === 'plan');
-    this.voir('teinte', f === 'hiver');
-    this.voir('ombres', !photo);
+    // Sous l'hiver simulé, la teinte maison couvre les bords du domaine et l'attente des tuiles.
+    this.voir('teinte', f === 'hiver' || f === 'hiver-simule');
+    // L'hiver simulé porte déjà son ombrage : un second l'assombrirait.
+    this.voir('ombres', !photo && f !== 'hiver-simule');
     this.voir('courbes', f === 'hiver');
     this.voir('courbes-cotes', f === 'hiver');
     this.voir('sommets', f !== 'plan');
@@ -225,7 +240,10 @@ export class Moteur {
     this.voir('pentes', c.pentes);
     this.voir('rando', c.rando);
     this.voir('surcouche', c.neige || c.danger);
-    this.carte.setPaintProperty('faces-fond', 'fill-opacity', opaciteFaces(c.neige || c.danger ? 0 : c.pentes ? 0.3 : 0.82));
+    this.couchesActuelles = c;
+    // Sur l'hiver simulé, on veut voir les rochers sous les faces : remplissage plus léger, bordure de danger entière.
+    const plein = c.neige || c.danger ? 0 : c.pentes ? 0.3 : this.fondActuel === 'hiver-simule' ? 0.55 : 0.82;
+    this.carte.setPaintProperty('faces-fond', 'fill-opacity', opaciteFaces(plein));
   }
 
   surcouche(image: ImageData | null, terrain: Terrain | null): void {

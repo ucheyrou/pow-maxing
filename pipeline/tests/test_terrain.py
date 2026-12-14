@@ -144,3 +144,23 @@ def test_grammaire():
                 "Tougnète": "de Tougnète", "Roc des 3 Marches": "du Roc des 3 Marches", "Creux Noirs": "des Creux Noirs", "Cime Caron": "de la Cime Caron"}
     for nom, forme in attendus.items():
         assert de(nom) == forme
+
+
+def test_forets_pour_hiver_simule():
+    """Le contour des forêts du fond « Hiver simulé » se relit tel qu'il a été écrit, à la précision près."""
+    from powmax.terrain.forets import PAS, construire
+    carre = [[6.50, 45.30], [6.51, 45.30], [6.51, 45.31], [6.50, 45.31], [6.50, 45.30]]
+    trou = [[6.503, 45.303], [6.506, 45.303], [6.506, 45.306], [6.503, 45.303]]
+    f = construire([{"geometry": {"type": "Polygon", "coordinates": [carre, trou]}, "properties": {"nature": "Forêt fermée de conifères"}},
+                    {"geometry": {"type": "Polygon", "coordinates": [carre]}, "properties": {"nature": "Forêt ouverte"}}])
+    assert len(f["fermees"]) == 1 and len(f["ouvertes"]) == 1 and len(f["fermees"][0]) == 2
+    a = f["fermees"][0][0]
+    x, y, pts = a[0], a[1], [(a[0], a[1])]
+    for dx, dy in zip(a[2::2], a[3::2]):
+        x, y = x + dx, y + dy
+        pts.append((x, y))
+    relu = [(f["origine"][0] + px * PAS, f["origine"][1] + py * PAS) for px, py in pts]
+    assert all(abs(u - v) <= PAS for p, q in zip(relu, carre) for u, v in zip(p, q))
+    # Le fichier publié, lui, couvre bien le domaine.
+    publie = lire("forets.json")
+    assert publie["origine"] == [EMPRISE[0], EMPRISE[1]] and len(publie["fermees"]) > 500
