@@ -11,11 +11,11 @@
  */
 export const MODELE = {
   /** La neige couvre tout au-dessus de `altPleine`, rien en dessous de `altNulle` (m). */
-  altNulle: 900, altPleine: 1300,
+  altNulle: 800, altPleine: 1200,
   /** Les versants sud bas fondent plus vite : moins de neige au soleil sous `altSud` (m). */
-  altSud: 1800, fonteSud: 0.3,
+  altSud: 1800, fonteSud: 0.2,
   /** Pente où la neige ne tient plus (°), sur `transition` degrés ; un couloir (creux) la garde jusqu'à +`creux`. */
-  penteNue: 52, transition: 12, creux: 8,
+  penteNue: 55, transition: 12, creux: 8,
   /** Soleil d'hiver bas, au sud-sud-est, vers 11 h en janvier. */
   azimutSoleil: 160, hauteurSoleil: 22,
   /** Ombres portées par les crêtes, cherchées jusqu'à `portee` m vers le soleil. */
@@ -180,10 +180,10 @@ export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: 
       const sud = borne(-gy / Math.max(g, 1e-6)) * borne(g / 0.25);              // versant tourné vers le sud
       n *= 1 - MODELE.fonteSud * sud * borne((MODELE.altSud - a) / 600);
       const vent = borne((bombe - MODELE.bombeVent) / MODELE.echelleVent) * borne((a - MODELE.altVent) / 500) * (1 - pi);
-      n *= 1 - 0.85 * vent * (0.3 + 0.7 * borne((0.45 - l) / 0.2));
+      n *= 1 - 0.65 * vent * (0.3 + 0.7 * borne((0.45 - l) / 0.2));
       n *= 1 - 0.93 * houppier[i];
       // Neige accrochée aux branches : les parties éclairées des houppiers blanchissent.
-      n = Math.max(n, 0.55 * houppier[i] * borne((l - fin[i]) / 0.05) * lisser((a - MODELE.altNulle) / 500));
+      n = Math.max(n, 0.65 * houppier[i] * borne((l - fin[i]) / 0.05) * lisser((a - MODELE.altNulle) / 500));
       n *= 1 - 0.8 * ro;                                                         // route déneigée, neige tassée sur les bords
       // Ombre des arbres : un houppier entre ce point et le soleil.
       let arbre = 0;
@@ -198,7 +198,7 @@ export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: 
       // La neige garde les petites ombres de la photo (bosses, blocs) mais pas ses traits clairs (chemins d'été) ; la piste damée, rien.
       const grain = 1 + 0.3 * borne(l - fin[i], -0.1, 0.02) * (1 - pi) + 0.02 * pi;
       // Un voile de neige reste plaqué sur les rochers, surtout à l'ombre.
-      const voile = (0.08 + 0.12 * (1 - Math.min(1, soleil))) * borne((pente - 30) / 20) * (1 - houppier[i]) * (1 - ro);
+      const voile = (0.14 + 0.12 * (1 - Math.min(1, soleil))) * borne((pente - 30) / 20) * (1 - houppier[i]) * (1 - ro);
       // Ce qui n'est pas sous la neige : herbe d'été jaunie par l'hiver, conifères sombres, asphalte mouillé.
       const pr = photo[4 * i] / 255, pg = photo[4 * i + 1] / 255, pb = photo[4 * i + 2] / 255;
       const jauni = (1 - houppier[i]) * 0.55;
