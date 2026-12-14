@@ -213,7 +213,7 @@ export function CarteOnglet({ donnees }: { donnees: Donnees }) {
                 <>Hiver simulé incomplet : la photo de l'IGN, le relief ou le contour des forêts ne répond pas.{' '}
                   <button className="cx-lien-bouton" onClick={() => setFond('hiver')}>Revenir au fond Hiver</button></>
               ) : (
-                <><b>Image simulée</b> à partir de photos d'été de l'IGN : un plein hiver typique, pas la neige d'aujourd'hui.</>
+                <><b>Image simulée</b> à partir de photos d'été de l'IGN : un lendemain de chute de neige par beau temps, pas la neige d'aujourd'hui.</>
               )}
             </p>
           )}

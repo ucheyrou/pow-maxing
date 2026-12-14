@@ -54,8 +54,8 @@ export function style(emprise: [number, number, number, number]): StyleSpecifica
     light: { anchor: 'map', position: [1.15, 160, 35], color: '#ffffff', intensity: 0.35 },
     sky: { 'sky-color': '#7fabe0', 'horizon-color': '#dce8f4', 'fog-color': '#e6eef6', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 },
     sources: {
-      // Maillage du relief 3D à environ 10 m : des crêtes nettes, pas des bosses arrondies.
-      relief: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 14 },
+      // Maillage du relief 3D à environ 5 m : des arêtes nettes, pas des bosses arrondies.
+      relief: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 15 },
       ombrage: { type: 'raster-dem', url: DEM_JSON, encoding: 'terrarium', tileSize: 512, maxzoom: 14 },
       photo: { type: 'raster', tiles: [ORTHO_TUILES], tileSize: 256, maxzoom: 19, attribution: IGN },
       // Sur un écran fin (Retina), des dalles de 128 px : la carte en demande un niveau plus détaillé, un pixel de dalle

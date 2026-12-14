@@ -14,18 +14,21 @@ export const MODELE = {
   altNulle: 800, altPleine: 1200,
   /** Les versants sud bas fondent plus vite : moins de neige au soleil sous `altSud` (m). */
   altSud: 1800, fonteSud: 0.2,
-  /** Pente où la neige ne tient plus (°), sur `transition` degrés ; un couloir (creux) la garde jusqu'à +`creux`. */
-  penteNue: 55, transition: 12, creux: 8,
+  /** Pente où la neige ne tient plus (°), sur `transition` degrés ; un couloir (creux) la garde jusqu'à +`creux`.
+   *  Lendemain de chute : la neige fraîche colle aux pentes raides et aux rochers. */
+  penteNue: 54, transition: 10, creux: 8,
   /** Soleil d'hiver bas, au sud-sud-est, vers 11 h en janvier. */
   azimutSoleil: 160, hauteurSoleil: 22,
   /** Ombres portées par les crêtes, cherchées jusqu'à `portee` m vers le soleil. */
   portee: 5000,
   /** Le vent découvre les bosses et les crêtes au-dessus de `altVent` (m), en plaques : ce qui est sombre d'abord. */
-  altVent: 1900, bombeVent: 0.6, echelleVent: 1.2,
-  /** Une forêt ouverte compte pour `ouverte` d'une forêt fermée ; hauteur des arbres pour leur ombre (m). */
-  ouverte: 0.6, hauteurArbres: 14,
-  /** Lumière : ciel bleuté (seul dans l'ombre) et soleil chaud ; ensemble, une neige blanche qui ne brûle pas au soleil. */
-  ciel: [0.5, 0.58, 0.74], soleil: [0.37, 0.31, 0.18],
+  altVent: 1900, bombeVent: 0.6, echelleVent: 1.2, ventFrais: 0.35,
+  /** Une forêt ouverte compte pour `ouverte` d'une forêt fermée ; hauteur des arbres (m), pour leur relief et leur ombre.
+   *  `neigeArbres` : part des cimes chargée de neige fraîche, côté soleil ; `aiguilles` : vert sombre des conifères. */
+  ouverte: 0.6, hauteurArbres: 12, neigeArbres: 0.7, aiguilles: [0.05, 0.09, 0.07],
+  /** Lumière d'un grand beau après la chute : ciel bleu profond (seul dans l'ombre) et soleil chaud. Les forts éclairages
+   *  sont adoucis, jamais écrêtés : un versant au soleil garde son modelé. */
+  ciel: [0.55, 0.63, 0.79], soleil: [0.45, 0.38, 0.22],
 } as const;
 
 export const T = 256;           // côté d'une dalle
@@ -97,7 +100,7 @@ export function ombresPortees(alt: Float32Array, l: number, h: number, u0: numbe
         const e = (val(u + k * dx, v + k * dy) - h0) / (k * m) - tanEl;
         if (e > excedent) excedent = e;
       }
-      grille[j * (N + 1) + i] = lisser(excedent / 0.06 + 0.5);   // pénombre douce au bord de l'ombre
+      grille[j * (N + 1) + i] = lisser(excedent / 0.035 + 0.5);   // bord d'ombre net, à peine adouci
     }
   }
   const sortie = new Float32Array(T * T);
@@ -151,26 +154,38 @@ export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: 
     brut[i] = sombre * grenu * limite * (1 - 0.95 * couloir[i]);
   }
   // Un houppier est une masse, pas un contour : on bouche les trous entre ses bords.
-  const plein = flou(brut, S, S, borne(0.6 / m, 0.4, 1));
+  // De près, le haut éclairé d'une cime est clair sur la photo : on remplit la cime sur 1,5 m.
+  const plein = flou(brut, S, S, borne(1.5 / m, 0.4, 3));
   const houppier = new Float32Array(S * S);
-  for (let i = 0; i < S * S; i++) houppier[i] = borne(1.5 * plein[i]);
+  for (let i = 0; i < S * S; i++) houppier[i] = borne(Math.max(brut[i], (1.4 + 0.4 * borne(1 - m / 2)) * plein[i]));
   const { dx, dy } = soleilImage();
-  const longueur = Math.min(MARGE - 1, Math.round(MODELE.hauteurArbres / Math.tan(MODELE.hauteurSoleil / DEG) / m * 0.6));
-
+  // Relief des arbres : une cime arrondie, haute de `hauteurArbres`. Elle s'éclaire côté soleil et porte son ombre.
+  const H = MODELE.hauteurArbres;
+  // Chaque arbre fait sa bosse : sur la photo d'été, le haut d'une cime est plus clair que les creux entre les arbres.
+  const bosses = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) bosses[i] = houppier[i] * (0.35 + 0.65 * borne(0.5 + (lt[i] - moyen[i]) / 0.05));
+  // Une cime est un cône arrondi, jamais un plateau : pas de plafond.
+  const cime = flou(bosses, S, S, borne(1.4 / m, 0.6, 3));
+  for (let i = 0; i < S * S; i++) cime[i] *= 1.5;
   const az = MODELE.azimutSoleil / DEG, el = MODELE.hauteurSoleil / DEG;
-  const sx = Math.sin(az), sy = Math.cos(az), se = Math.sin(el), ce = Math.cos(el);
+  const sx = Math.sin(az), sy = Math.cos(az), se = Math.sin(el), ce = Math.cos(el), te = Math.tan(el);
+  const portee = Math.min(MARGE - 1, Math.ceil(H / te / m));
   const out = new Uint8ClampedArray(T * T * 4);
-  const ciel = MODELE.ciel, sol = MODELE.soleil, moyCiel = (ciel[0] + ciel[1] + ciel[2]) / 3;
+  const ciel = MODELE.ciel, sol = MODELE.soleil, aig = MODELE.aiguilles, moyCiel = (ciel[0] + ciel[1] + ciel[2]) / 3;
   const blanc = [0, 0, 0], sec = [0, 0, 0];
   for (let y = 0; y < T; y++) {
     for (let x = 0; x < T; x++) {
       const X = x + MARGE, Y = y + MARGE, i = Y * S + X, o = y * T + x;
       const a = alt[i], l = luma[i], pi = piste[i], ro = route[i] * borne((2450 - a) / 100);   // au-dessus des stations, rien n'est déneigé
+      const h = houppier[i];
       // Relief : la piste damée est plus lisse que la neige autour.
       const gx = ((lisse[i + 1] - lisse[i - 1]) * (1 - pi) + (tasse[i + 1] - tasse[i - 1]) * pi) / (2 * m);
       const gy = ((lisse[i + S] - lisse[i - S]) * (1 - pi) + (tasse[i + S] - tasse[i - S]) * pi) / (2 * m);   // vers le sud
       const g = Math.hypot(gx, gy), pente = Math.atan(g) * DEG;
       const direct = Math.max(0, (-gx * sx + gy * sy) * ce + se) / Math.sqrt(g * g + 1);
+      // Même calcul, cime des arbres comprise : un côté au soleil, l'autre à l'ombre.
+      const tx = gx + (cime[i + 1] - cime[i - 1]) * H / (2 * m), ty = gy + (cime[i + S] - cime[i - S]) * H / (2 * m);
+      const directCime = Math.max(0, (-tx * sx + ty * sy) * ce + se) / Math.sqrt(tx * tx + ty * ty + 1);
       const bombe = -(large[i - 1] + large[i + 1] + large[i - S] + large[i + S] - 4 * large[i]) / (m * m) * 100;   // > 0 sur une bosse
       // Où la neige tient : jamais sur les barres raides, mieux dans les couloirs que sur les éperons.
       const penteNue = MODELE.penteNue - MODELE.creux * borne(bombe / 1.5, -1, 1);
@@ -179,36 +194,46 @@ export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: 
       n *= lisser(((penteNue - pente) / MODELE.transition - 0.5) * 1.3 + 0.5 + 1.2 * (l - fin[i]) + 0.5 * (l - 0.35));
       const sud = borne(-gy / Math.max(g, 1e-6)) * borne(g / 0.25);              // versant tourné vers le sud
       n *= 1 - MODELE.fonteSud * sud * borne((MODELE.altSud - a) / 600);
+      // Le vent n'a pas encore tout soufflé : seules les crêtes les plus exposées se découvrent.
       const vent = borne((bombe - MODELE.bombeVent) / MODELE.echelleVent) * borne((a - MODELE.altVent) / 500) * (1 - pi);
-      n *= 1 - 0.65 * vent * (0.3 + 0.7 * borne((0.45 - l) / 0.2));
-      n *= 1 - 0.93 * houppier[i];
-      // Neige accrochée aux branches : les parties éclairées des houppiers blanchissent.
-      n = Math.max(n, 0.65 * houppier[i] * borne((l - fin[i]) / 0.05) * lisser((a - MODELE.altNulle) / 500));
-      n *= 1 - 0.8 * ro;                                                         // route déneigée, neige tassée sur les bords
-      // Ombre des arbres : un houppier entre ce point et le soleil.
+      n *= 1 - MODELE.ventFrais * vent * (0.3 + 0.7 * borne((0.45 - l) / 0.2));
+      n *= 1 - 0.95 * h;
+      n *= 1 - 0.75 * ro;                                                        // route déneigée, neige tassée sur les bords
+      // Ombre des arbres : une cime, vers le soleil, plus haute que le rayon qui en vient.
       let arbre = 0;
-      for (let k = 1; k <= longueur; k++) {
+      const hi = cime[i] * H;
+      for (let k = 1; k <= portee; k++) {
         const j = Math.round(Y + k * dy) * S + Math.round(X + k * dx);
-        arbre = Math.max(arbre, houppier[j] * (1 - (k - 1) / longueur));
+        const e = cime[j] * H - hi - k * m * te;
+        if (e > 0) arbre = Math.max(arbre, borne(e / 5));
       }
-      // Lumière reçue : soleil (sauf ombres portées) et ciel (moins au fond des creux).
-      const d = direct / se;   // 1 sur le plat ; jusqu'à 2,7 face au soleil, adouci pour garder le modelé
-      const soleil = (d / (0.4 + 0.6 * d)) * (1 - 0.88 * ombre[o]) * (1 - 0.65 * arbre);
-      const voute = 1 - 0.22 * borne((cuvette[i] - a) / (25 + 2 * m));
-      // La neige garde les petites ombres de la photo (bosses, blocs) mais pas ses traits clairs (chemins d'été) ; la piste damée, rien.
-      const grain = 1 + 0.3 * borne(l - fin[i], -0.1, 0.02) * (1 - pi) + 0.02 * pi;
-      // Un voile de neige reste plaqué sur les rochers, surtout à l'ombre.
-      const voile = (0.14 + 0.12 * (1 - Math.min(1, soleil))) * borne((pente - 30) / 20) * (1 - houppier[i]) * (1 - ro);
-      // Ce qui n'est pas sous la neige : herbe d'été jaunie par l'hiver, conifères sombres, asphalte mouillé.
+      // Lumière reçue : soleil (sauf ombres portées) et ciel (moins au fond des creux et sous les arbres).
+      const ombreTotale = 1 - (1 - 0.9 * ombre[o]) * (1 - 0.85 * arbre);
+      const soleilDe = (dir: number) => { const d = dir / se; return (d / (0.4 + 0.6 * d)) * (1 - ombreTotale); };
+      const soleil = soleilDe(direct), soleilCime = soleilDe(directCime);
+      const voute = (1 - 0.25 * borne((cuvette[i] - a) / (25 + 2 * m))) * (1 - 0.25 * arbre * (1 - h));
+      // Neige fraîche lisse : elle ne garde que les petites ombres de la photo (bosses, blocs) ; la piste damée, rien.
+      const grain = 1 + 0.2 * borne(l - fin[i], -0.1, 0.02) * (1 - pi) + 0.02 * pi;
+      // Neige plaquée sur les rochers, surtout à l'ombre.
+      const voile = (0.16 + 0.14 * (1 - Math.min(1, soleil))) * borne((pente - 30) / 20) * (1 - h) * (1 - ro);
+      // Neige sur les cimes : côté soleil et sur les branches que la photo montre claires.
+      const charge = MODELE.neigeArbres * h * lisser((a - MODELE.altNulle) / 500) * borne(-0.6 + 1.4 * soleilCime + 4 * (l - fin[i]));
+      // Ce qui n'est pas sous la neige : herbe d'été jaunie par l'hiver, rocher humide, aiguilles des conifères, asphalte.
       const pr = photo[4 * i] / 255, pg = photo[4 * i + 1] / 255, pb = photo[4 * i + 2] / 255;
-      const jauni = (1 - houppier[i]) * 0.55;
+      const jauni = (1 - h) * 0.55;
       sec[0] = pr + (l * 1.08 - pr) * jauni; sec[1] = pg + (l * 0.98 - pg) * jauni; sec[2] = pb + (l * 0.8 - pb) * jauni;
       for (let c = 0; c < 3; c++) {
         blanc[c] = (ciel[c] * voute + soleil * sol[c]) * grain;
+        const blancCime = ciel[c] * voute + soleilCime * sol[c];
         const lumiere = 0.62 * ciel[c] * voute / moyCiel + 0.45 * soleil;
-        const surface = Math.pow(0.75 * sec[c] + 0.25 * l, 1.35) * (1 - 0.2 * houppier[i]) * (1 - ro) + (0.34 + 0.2 * l) * ro;   // roche humide, conifères sombres
-        const v = surface * lumiere * (1 - n) + blanc[c] * n;
-        out[4 * o + c] = 255 * (v * (1 - voile) + blanc[c] * voile);
+        const lumiereCime = 0.35 * ciel[c] * voute / moyCiel + 0.6 * soleilCime;
+        const sol0 = Math.pow(0.75 * sec[c] + 0.25 * l, 1.35) * lumiere * (1 - ro) + (0.34 + 0.2 * l) * lumiere * ro;   // rocher humide, asphalte
+        const arbreC = (aig[c] * 0.7 + 0.3 * sec[c] * 0.4) * lumiereCime * (1 - charge) + blancCime * charge;      // cime : aiguilles et neige
+        const nu = sol0 * (1 - h) + arbreC * h;
+        let v = nu * (1 - n) + blanc[c] * n;
+        v = v * (1 - voile) + blanc[c] * voile;
+        // Épaule douce : le plein soleil s'approche du blanc sans l'atteindre d'un coup.
+        out[4 * o + c] = 255 * (v < 0.82 ? v : 0.82 + 0.18 * (1 - Math.exp(-(v - 0.82) / 0.18)));
       }
       out[4 * o + 3] = 255;
     }
