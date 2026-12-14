@@ -25,11 +25,11 @@ export const MODELE = {
   altVent: 1900, bombeVent: 0.6, echelleVent: 1.2, ventFrais: 0.35,
   /** Une forêt ouverte compte pour `ouverte` d'une forêt fermée ; hauteur des arbres (m), pour leur relief et leur ombre.
    *  `neigeArbres` : part des cimes chargée de neige fraîche, côté soleil ; `aiguilles` : vert sombre des conifères. */
-  ouverte: 0.6, hauteurArbres: 12, neigeArbres: 0.7, aiguilles: [0.07, 0.095, 0.085],
-  /** Lumière d'un grand beau après la chute, comme sur une photo : neige presque blanche au soleil, ombre bleu ardoise
-   *  profonde (le ciel seul l'éclaire). Les forts éclairages sont adoucis, jamais écrêtés : un versant au soleil garde
-   *  son modelé. */
-  ciel: [0.34, 0.45, 0.58], soleil: [0.68, 0.61, 0.48],
+  ouverte: 0.6, hauteurArbres: 12, neigeArbres: 0.5, aiguilles: [0.15, 0.2, 0.16],
+  /** Lumière d'un grand beau après la chute, comme sur une photo : neige blanc cassé au soleil, jamais éblouissante,
+   *  ombre bleu ardoise (le ciel seul l'éclaire). Exposition retenue et épaule longue : chaque bosse au soleil garde
+   *  son modelé au lieu de virer au blanc. */
+  ciel: [0.34, 0.45, 0.58], soleil: [0.52, 0.47, 0.38],
 } as const;
 
 export const T = 256;           // côté d'une dalle
@@ -213,15 +213,17 @@ export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: 
       const soleilDe = (dir: number) => { const d = dir / se; return (d / (0.4 + 0.6 * d)) * (1 - ombreTotale); };
       const soleil = soleilDe(direct), soleilCime = soleilDe(directCime);
       // Le ciel éclaire mieux ce qui regarde vers le haut et vers le soleil : l'ombre garde le modelé du relief.
-      const modele = borne(0.68 + 0.32 / Math.sqrt(g * g + 1) + 0.12 * (direct / se - 1), 0.5, 1.15);
-      const voute = (1 - 0.25 * borne((cuvette[i] - a) / (25 + 2 * m))) * (1 - 0.25 * arbre * (1 - h)) * modele;
+      const modele = borne(0.68 + 0.32 / Math.sqrt(g * g + 1) + 0.18 * (direct / se - 1), 0.5, 1.2);
+      // Le fond des petits creux reçoit moins de ciel, le haut des bosses un peu plus.
+      const creux = 1 - 0.1 * borne(-bombe / 1.5) + 0.04 * borne(bombe / 1.5);
+      const voute = (1 - 0.25 * borne((cuvette[i] - a) / (25 + 2 * m))) * (1 - 0.25 * arbre * (1 - h)) * modele * creux;
       // Neige fraîche lisse : elle ne garde que les petites ombres de la photo (bosses, blocs) ; la piste damée, rien.
       const grain = 1 + 0.2 * borne(l - fin[i], -0.1, 0.02) * (1 - pi) + 0.02 * pi;
       // Neige plaquée sur les rochers, en stries : dans les creux et sur les vires que la photo montre claires.
       const stries = lisser(0.45 + 5 * (l - fin[i]) - 0.3 * borne(bombe / 1.5, -1, 1));
       const voile = (0.1 + 0.55 * stries) * borne((pente - 30) / 20) * (1 - h) * (1 - ro);
-      // Neige sur les cimes : côté soleil et sur les branches que la photo montre claires.
-      const charge = MODELE.neigeArbres * h * lisser((a - MODELE.altNulle) / 500) * borne(-0.6 + 1.4 * soleilCime + 4 * (l - fin[i]));
+      // Neige sur les cimes : un givrage léger, un peu plus côté soleil et sur les branches que la photo montre claires.
+      const charge = MODELE.neigeArbres * h * lisser((a - MODELE.altNulle) / 500) * borne(0.15 + 0.6 * soleilCime + 3 * (l - fin[i]));
       // Ce qui n'est pas sous la neige : rocher humide gris froid, herbe éteinte, aiguilles des conifères, asphalte.
       // Pas de vert ni de jaune d'été : en hiver, tout ce qui dépasse est gris.
       const pr = photo[4 * i] / 255, pg = photo[4 * i + 1] / 255, pb = photo[4 * i + 2] / 255;
@@ -230,15 +232,16 @@ export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: 
       for (let c = 0; c < 3; c++) {
         blanc[c] = (ciel[c] * voute + soleil * sol[c]) * grain;
         const blancCime = ciel[c] * voute + soleilCime * sol[c];
-        const lumiere = 0.62 * ciel[c] * voute / moyCiel + 0.45 * soleil;
-        const lumiereCime = 0.35 * ciel[c] * voute / moyCiel + 0.6 * soleilCime;
-        const sol0 = Math.pow(0.75 * sec[c] + 0.25 * l, 1.35) * lumiere * (1 - ro) + (0.34 + 0.2 * l) * lumiere * ro;   // rocher humide, asphalte
-        const arbreC = (aig[c] * 0.7 + 0.3 * sec[c] * 0.4) * lumiereCime * (1 - charge) + blancCime * charge;      // cime : aiguilles et neige
+        // Rocher et arbres reçoivent aussi la lumière renvoyée par la neige autour : jamais noirs, même à l'ombre.
+        const lumiere = 0.72 * ciel[c] * voute / moyCiel + 0.5 * soleil + 0.06;
+        const lumiereCime = 0.65 * ciel[c] * voute / moyCiel + 0.6 * soleilCime + 0.05;
+        const sol0 = Math.pow(0.75 * sec[c] + 0.25 * l, 1.2) * lumiere * (1 - ro) + (0.34 + 0.2 * l) * lumiere * ro;   // rocher gris, asphalte
+        const arbreC = (aig[c] * 0.75 + 0.25 * sec[c] * 0.5) * lumiereCime * (1 - charge) + blancCime * charge;   // cime : aiguilles et neige
         const nu = sol0 * (1 - h) + arbreC * h;
         let v = nu * (1 - n) + blanc[c] * n;
         v = v * (1 - voile) + blanc[c] * voile;
-        // Épaule douce : le plein soleil s'approche du blanc sans l'atteindre d'un coup.
-        out[4 * o + c] = 255 * (v < 0.82 ? v : 0.82 + 0.18 * (1 - Math.exp(-(v - 0.82) / 0.18)));
+        // Épaule longue : le plein soleil s'approche du blanc sans l'atteindre, les bosses restent lisibles.
+        out[4 * o + c] = 255 * (v < 0.74 ? v : 0.74 + 0.24 * (1 - Math.exp(-(v - 0.74) / 0.24)));
       }
       out[4 * o + 3] = 255;
     }
