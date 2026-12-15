@@ -16,13 +16,13 @@ export const MODELE = {
   altSud: 1800, fonteSud: 0.2,
   /** Pente où la neige ne tient plus (°), sur `transition` degrés ; un couloir (creux) la garde jusqu'à +`creux`.
    *  Lendemain de chute : la neige fraîche colle aux pentes raides et aux rochers. */
-  penteNue: 54, transition: 10, creux: 8,
+  penteNue: 56, transition: 10, creux: 8,
   /** Soleil d'hiver bas, au sud-sud-est, vers 11 h en janvier. */
   azimutSoleil: 160, hauteurSoleil: 22,
   /** Ombres portées par les crêtes, cherchées jusqu'à `portee` m vers le soleil. */
   portee: 5000,
   /** Le vent découvre les bosses et les crêtes au-dessus de `altVent` (m), en plaques : ce qui est sombre d'abord. */
-  altVent: 1900, bombeVent: 0.6, echelleVent: 1.2, ventFrais: 0.35,
+  altVent: 1900, bombeVent: 0.6, echelleVent: 1.2, ventFrais: 0.25,
   /** Une forêt ouverte compte pour `ouverte` d'une forêt fermée ; hauteur des arbres (m), pour leur relief et leur ombre.
    *  `neigeArbres` : part des cimes chargée de neige fraîche, côté soleil ; `aiguilles` : vert sombre des conifères. */
   ouverte: 0.6, hauteurArbres: 12, neigeArbres: 0.5, aiguilles: [0.15, 0.2, 0.16],
@@ -221,7 +221,7 @@ export function peindre({ photo, alt, foret, piste, route, couloir, ombre, m }: 
       const grain = 1 + 0.2 * borne(l - fin[i], -0.1, 0.02) * (1 - pi) + 0.02 * pi;
       // Neige plaquée sur les rochers, en stries : dans les creux et sur les vires que la photo montre claires.
       const stries = lisser(0.45 + 5 * (l - fin[i]) - 0.3 * borne(bombe / 1.5, -1, 1));
-      const voile = (0.1 + 0.55 * stries) * borne((pente - 30) / 20) * (1 - h) * (1 - ro);
+      const voile = (0.15 + 0.6 * stries) * borne((pente - 30) / 20) * (1 - h) * (1 - ro);
       // Neige sur les cimes : un givrage léger, un peu plus côté soleil et sur les branches que la photo montre claires.
       const charge = MODELE.neigeArbres * h * lisser((a - MODELE.altNulle) / 500) * borne(0.15 + 0.6 * soleilCime + 3 * (l - fin[i]));
       // Ce qui n'est pas sous la neige : rocher humide gris froid, herbe éteinte, aiguilles des conifères, asphalte.
