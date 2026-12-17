@@ -317,6 +317,9 @@ export interface FriseStation {
 export interface JourFrise {
   date: string;
   neige_cm: Record<IdNiveau, { min: number; med: number; max: number }>;  // tombée ce jour-là ; dans le passé, min = med = max
+  /** med réparti entre 0–8 h, 8–16 h et 16–24 h (heure de Paris), au prorata du modèle ; la somme refait med.
+   *  null = le modèle ne sait pas répartir. Absent d'une ancienne frise gardée en mémoire. */
+  tiers_cm?: Record<IdNiveau, [number, number, number] | null>;
   chute: Record<IdNiveau, number> | null;  // tendance seulement : scénarios sur cent qui voient 10 cm ou plus ce jour-là
   cumul7_cm: Record<IdNiveau, number>;  // tombée en sept jours, ce jour compris
   t: Record<IdNiveau, { min: number; max: number }> | null;  // °C, la plus basse et la plus haute du jour ; tendance : moyenne des scénarios

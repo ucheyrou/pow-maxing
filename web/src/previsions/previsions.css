@@ -228,6 +228,12 @@
 .prev-frise__barre--passe .prev-frise__trait { background: var(--ardoise); }
 .prev-frise__barre--tendance .prev-frise__trait { background: repeating-linear-gradient(135deg, var(--bleu) 0 4px, #8fb8ea 4px 7px); }
 .prev-frise__peut-etre { background: rgb(35 112 205 / 16%); }
+.prev-frise__tiers { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-end; gap: 3px; }
+.prev-frise__tiers .prev-frise__trait { position: static; width: 11px; margin: 0; border-radius: 3px 3px 0 0; min-height: 3px; }
+.prev-frise__grille .prev-frise__tiers .prev-frise__trait--vide { background: #cfd8e3; border-radius: 1px; }
+.prev-frise__cle--tiers { display: inline-flex; align-items: flex-end; gap: 2px; width: auto; height: 12px; background: none; }
+.prev-frise__cle--tiers span { width: 5px; border-radius: 1px 1px 0 0; background: #2370cd; }
+.prev-frise__cle--tiers span:nth-child(1) { height: 5px; } .prev-frise__cle--tiers span:nth-child(2) { height: 12px; } .prev-frise__cle--tiers span:nth-child(3) { height: 8px; }
 .prev-frise__cm { position: absolute; left: 0; right: 0; text-align: center; font-size: 17px; font-weight: 700; line-height: 1; }
 .prev-frise__detail dd.prev-petit { font-size: 13px; font-weight: 400; }
 .prev-frise__cm--zero { font-weight: 500; font-size: 15px; color: var(--encre-3); }

@@ -26,6 +26,10 @@ const CHUTE: Record<GenreChute, { mot: string; nom: string }> = {
 };
 /** Pour une ancienne frise gardée en mémoire, qui n'a pas encore cette ligne. */
 const enTombant = (j: JourFrise, niveau: IdNiveau): EnTombant | null => j.en_tombant?.[niveau] ?? null;
+/** La neige du jour en trois tiers de huit heures ; null pour une ancienne frise ou un jour que le modèle ne sait pas répartir. */
+const TIERS = ['0–8 h', '8–16 h', '16–24 h'] as const;
+const tiersDe = (j: JourFrise, niveau: IdNiveau): [number, number, number] | null => j.tiers_cm?.[niveau] ?? null;
+const texteTiers = (t: [number, number, number]): string => t.map((cm, k) => `${cm} cm de ${TIERS[k].replace('–', ' à ')}`).join(', ');
 
 const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
 const midi = (date: string) => new Date(`${date}T12:00:00Z`);
@@ -82,6 +86,7 @@ function Detail({ j, temps, dans, niveaux, niveau }: { j: JourFrise; temps: Temp
           <dd className="prev-petit">
             {niveaux.filter((x) => x.id !== niveau).map((x) => `${j.neige_cm[x.id].med} cm à ${metres(x.alt)}`).join(', ')}
           </dd>
+          {(() => { const t = tiersDe(j, niveau); return t && n.med > 0 && <dd className="prev-petit">{cap(texteTiers(t))}</dd>; })()}
           {j.chute && <dd className="prev-petit">10 cm ou plus : {chances(j.chute[niveau])}</dd>}
         </div>
         <div>
@@ -141,7 +146,8 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
   const fin = frise?.detail_jusqu_au ?? '';
   const temps = (date: string): Temps => (date < aujourdhui ? 'passe' : date > fin ? 'tendance' : 'prevu');
 
-  const sommet = Math.max(10, ...jours.map((j) => j.neige_cm[niveau].max));
+  // l'échelle des petites barres : le plus gros tiers de la frise (ou le jour entier, faute de tiers)
+  const sommet = Math.max(5, ...jours.map((j) => { const t = tiersDe(j, niveau); return t ? Math.max(...t) : j.neige_cm[niveau].max; }));
 
   const pas = () => (defile.current ? defile.current.scrollWidth / Math.max(1, n) : 0);
   const regarderBords = useCallback(() => {
@@ -188,7 +194,8 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
     const v = j.neige_cm[niveau];
     const t = temps(j.date);
     const th = j.t?.[niveau];
-    return `${jourLong(j.date)}${j.date === aujourdhui ? ", aujourd'hui" : ''}, ${LIB_TEMPS[t].toLowerCase()} : ${th ? `de ${temperature(th.min)} à ${temperature(th.max)}, ` : ''}${v.med} cm de neige${v.max > v.min ? `, ${entre(v.min, v.max)}` : ''}${(() => { const c = enTombant(j, niveau); return c ? `, neige ${CHUTE[c.genre].nom} en tombant, ${c.q} sur 100` : ''; })()}${j.q === null ? '' : `, qualité ${j.q} sur 100${j.q_max! > j.q_min! ? `, ${entre(j.q_min!, j.q_max!)}` : ''}`}`;
+    const tiers = tiersDe(j, niveau);
+    return `${jourLong(j.date)}${j.date === aujourdhui ? ", aujourd'hui" : ''}, ${LIB_TEMPS[t].toLowerCase()} : ${th ? `de ${temperature(th.min)} à ${temperature(th.max)}, ` : ''}${v.med} cm de neige${v.max > v.min ? `, ${entre(v.min, v.max)}` : ''}${tiers && v.med > 0 ? ` (${texteTiers(tiers)})` : ''}${(() => { const c = enTombant(j, niveau); return c ? `, neige ${CHUTE[c.genre].nom} en tombant, ${c.q} sur 100` : ''; })()}${j.q === null ? '' : `, qualité ${j.q} sur 100${j.q_max! > j.q_min! ? `, ${entre(j.q_min!, j.q_max!)}` : ''}`}`;
   };
   const choisir = (k: number) => {
     const c = Math.max(0, Math.min(n - 1, k));
@@ -265,16 +272,26 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
               );
             })}
 
-            <h3 className="prev-frise__titre prev-frise__titre--neige"><span className="prev-frise__colle">Neige par jour{alt ? ` à ${metres(alt)}` : ''}, en cm</span></h3>
+            <h3 className="prev-frise__titre prev-frise__titre--neige"><span className="prev-frise__colle">Neige{alt ? ` à ${metres(alt)}` : ''}, en cm, par tranches de 8 h</span></h3>
             {jours.map((j, k) => {
               const v = j.neige_cm[niveau];
               const t = temps(j.date);
+              const tiers = tiersDe(j, niveau);
               const haut = (cm: number) => `calc(${cm / sommet} * (100% - 22px))`;
+              const dessus = tiers ? Math.max(...tiers) : v.med;
               return (
                 <div key={j.date} className={`prev-frise__barre prev-frise__barre--${t}`} style={{ gridColumn: k + 1 }} aria-hidden="true">
-                  {v.max > v.med && <span className="prev-frise__peut-etre" style={{ height: haut(v.max) }} />}
-                  <span className="prev-frise__trait" style={{ height: haut(v.med) }} />
-                  <span className={`prev-frise__cm chiffre ${v.med === 0 ? 'prev-frise__cm--zero' : ''}`} style={{ bottom: `calc(${haut(v.med)} + 3px)` }}>{v.med}</span>
+                  {tiers ? (
+                    <span className="prev-frise__tiers">
+                      {tiers.map((cm, n) => <span key={n} className={`prev-frise__trait ${cm === 0 ? 'prev-frise__trait--vide' : ''}`} style={{ height: haut(cm) }} />)}
+                    </span>
+                  ) : (
+                    <>
+                      {v.max > v.med && <span className="prev-frise__peut-etre" style={{ height: haut(v.max) }} />}
+                      <span className="prev-frise__trait" style={{ height: haut(v.med) }} />
+                    </>
+                  )}
+                  <span className={`prev-frise__cm chiffre ${v.med === 0 ? 'prev-frise__cm--zero' : ''}`} style={{ bottom: `calc(${haut(dessus)} + 3px)` }}>{v.med}</span>
                 </div>
               );
             })}
@@ -328,7 +345,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
         <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--passe" aria-hidden="true" />tombée</li>
         <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--prevu" aria-hidden="true" />prévue</li>
         {nTendance > 0 && <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--tendance" aria-hidden="true" />tendance</li>}
-        <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--peut-etre" aria-hidden="true" />jusqu'où elle peut monter</li>
+        <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--tiers" aria-hidden="true"><span /><span /><span /></span>chaque jour : 0–8 h, 8–16 h, 16–24 h ; le chiffre, le total du jour</li>
         <li className="prev-legende__item">Neige mauvaise <span className="prev-comp__degrade" style={{ background: DEGRADE_QUALITE }} aria-hidden="true" /> excellente</li>
       </ul>
       <p className="prev-pied">
@@ -341,7 +358,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
         <summary>Voir en tableau</summary>
         <div className="prev-tableau__defile">
           <table>
-            <thead><tr><th scope="col">Jour</th><th scope="col">Température</th><th scope="col">Neige (cm)</th><th scope="col">Fourchette</th><th scope="col">Sur 7 jours</th><th scope="col">En tombant</th><th scope="col">Qualité</th><th scope="col">Fourchette</th></tr></thead>
+            <thead><tr><th scope="col">Jour</th><th scope="col">Température</th><th scope="col">Neige (cm)</th><th scope="col">0–8 h / 8–16 h / 16–24 h</th><th scope="col">Fourchette</th><th scope="col">Sur 7 jours</th><th scope="col">En tombant</th><th scope="col">Qualité</th><th scope="col">Fourchette</th></tr></thead>
             <tbody>
               {jours.map((j) => {
                 const v = j.neige_cm[niveau];
@@ -350,7 +367,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
                   <tr key={j.date}>
                     <th scope="row">{cap(jourLong(j.date))}</th>
                     <td>{j.t?.[niveau] ? `${temperature(j.t[niveau].min)} / ${temperature(j.t[niveau].max)}` : '—'}</td>
-                    <td>{v.med}</td><td>{v.max > v.min ? `${v.min}–${v.max}` : ''}</td><td>{j.cumul7_cm[niveau]}</td>
+                    <td>{v.med}</td><td>{(() => { const t = tiersDe(j, niveau); return t ? t.join(' / ') : '—'; })()}</td><td>{v.max > v.min ? `${v.min}–${v.max}` : ''}</td><td>{j.cumul7_cm[niveau]}</td>
                     <td>{c ? `${c.q}${c.q_max > c.q_min ? ` (${c.q_min}–${c.q_max})` : ''}, ${CHUTE[c.genre].mot}` : '—'}</td>
                     <td>{j.q ?? '—'}</td><td>{j.q !== null && j.q_max! > j.q_min! ? `${j.q_min}–${j.q_max}` : ''}</td>
                   </tr>

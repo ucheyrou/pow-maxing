@@ -832,3 +832,21 @@ def test_annexe_en_panne_n_empeche_rien(tmp_path, monkeypatch):
     calcul.calculer(dossier=tmp_path)                                     # sans climat : la tendance manque
     noms = {p.name for p in tmp_path.glob("*.json")}
     assert {"conditions.json", "grille.json", "meteo.json", "bulletin.json", "frise.json"} <= noms and "tendance.json" not in noms
+
+
+def test_neige_en_trois_tiers_de_journee():
+    """Le total du jour, réparti en 0–8 h, 8–16 h, 16–24 h : des entiers qui le refont exactement."""
+    assert frise.repartir(10, [1, 1, 1]) == [4, 3, 3]
+    assert frise.repartir(7, [0, 5.2, 0.1]) == [0, 7, 0]
+    assert frise.repartir(0, [3, 0, 0]) == [0, 0, 0]
+    assert frise.repartir(4, [0, 0, 0]) is None
+    # il ne neige que la nuit (0–8 h) le 10e jour, dans tous les scénarios
+    e = avec_longue(fabriquer(faces=faces_partout(), **METEO_FRISE), {
+        "A": lambda j, h: 1.0 if j == 10 and h < 8 else 0, "B": lambda j, h: 0.8 if j == 10 and h < 8 else 0})
+    f, _ = lancer_frise(e)
+    for x in f["stations"].values():
+        for j in x["jours"]:
+            for nv, t in j["tiers_cm"].items():
+                assert t is None or sum(t) == j["neige_cm"][nv]["med"]
+        nuit = next(j for j in x["jours"] if j["date"] == "2026-12-20")
+        assert nuit["neige_cm"]["haut"]["med"] > 0 and nuit["tiers_cm"]["haut"][1:] == [0, 0]

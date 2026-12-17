@@ -27,6 +27,7 @@ FOURCHETTE = (0.1, 0.9)              # huit scénarios sur dix
 VRAIE_CHUTE = 10                     # cm dans la journée
 MEILLEURES = 0.2                     # « les meilleures faces » : le cinquième de la surface le mieux noté
 POUDRE = (qualite.POUDREUSE, qualite.FRAICHE)
+TIERS = 3                            # la neige du jour en trois : 0–8 h, 8–16 h, 16–24 h
 
 
 # ───────────────────────────── outils ─────────────────────────────
@@ -112,6 +113,30 @@ def _neige_par_jour(meteo: Meteo, station: str) -> dict[str, np.ndarray]:
     return {j: neige[meteo.date == j].sum(0) for j in sorted(set(meteo.date))}
 
 
+def _neige_par_tiers(meteo: Meteo, station: str) -> dict[str, np.ndarray]:
+    """Neige tombée chaque jour, par tiers de journée (TIERS, altitudes), en cm, heure de Paris."""
+    st = meteo.stations[station]
+    neige = st.neige_pluie(st.z, st.precip_sim)[0]
+    tiers = meteo.heure // (24 // TIERS)
+    return {j: np.array([neige[(meteo.date == j) & (tiers == t)].sum(0) for t in range(TIERS)])
+            for j in sorted(set(meteo.date))}
+
+
+def repartir(total: int, parts) -> list[int] | None:
+    """Le total affiché du jour, réparti entre les tiers au prorata du modèle, en entiers qui le refont exactement
+    (plus forts restes). None si le modèle ne voit rien tomber là où le total dit le contraire."""
+    p = np.clip(np.nan_to_num(np.asarray(parts, float)), 0, None)
+    if total <= 0:
+        return [0] * TIERS
+    if p.sum() <= 0:
+        return None
+    x = total * p / p.sum()
+    n = np.floor(x).astype(int)
+    for k in np.argsort(-(x - n), kind="stable")[: total - int(n.sum())]:
+        n[k] += 1
+    return [int(v) for v in n]
+
+
 def _temperatures(meteo: Meteo, station: str) -> dict[str, list[tuple[float, float]]]:
     """Température la plus basse et la plus haute de chaque jour aux trois altitudes (°C), comme meteo.json."""
     st = meteo.stations[station]
@@ -161,6 +186,7 @@ def _scenarios(e: Entrees, hauteur: Hauteur, apres: str, jusqua: str) -> dict[st
         jours = [j for j in sorted(set(m.date)) if apres < j <= jusqua and j in couverts and (j, HEURES_CRENEAUX[-1]) in m.index]
         if jours:
             sortie[nom] = {"neige": {s.id: _neige_par_jour(m, s.id) for s in STATIONS}, "notes": _notes(m, hauteur, e.faces, jours),
+                           "tiers": {s.id: _neige_par_tiers(m, s.id) for s in STATIONS},
                            "chute": {s.id: chute.par_jour(m, s.id) for s in STATIONS},
                            "temp": {s.id: _temperatures(m, s.id) for s in STATIONS}}
     return sortie
@@ -228,6 +254,7 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
         niveaux = met["stations"][s.id]["niveaux"]
         ids = [n["id"] for n in niveaux]
         tombee = _neige_par_jour(meteo, s.id)
+        tiers_modele = _neige_par_tiers(meteo, s.id)
         prevue = {x["date"]: x["neige_cm"] for x in met["stations"][s.id]["jours"]}
         mesures = _mesures(e.postes.get(s.id))
         flocons = chute.par_jour(meteo, s.id)
@@ -257,6 +284,12 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
             for k, i in enumerate(ids):
                 vus = [x["chute"][s.id].get(j, [None] * len(ids))[k] for x in scen.values() if j in x["notes"]] if j in loin else [flocons.get(j, [None] * len(ids))[k]]
                 tombe[i] = en_tombant(vus) if neige[j][i]["med"] >= chute.CM_MIN else None
+            if j in loin:
+                vus = [x["tiers"][s.id][j] for x in scen.values() if j in x["notes"]]
+                parts = np.mean(vus, 0) if vus else None
+            else:
+                parts = tiers_modele.get(j)
+            tiers = {i: repartir(neige[j][i]["med"], parts[:, k]) if parts is not None else None for k, i in enumerate(ids)}
             if j in prevue_t:
                 thermo = prevue_t[j]
             else:
@@ -264,7 +297,7 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
                 thermo = {i: {"min": arrondi(np.mean([v[k][0] for v in vus])), "max": arrondi(np.mean([v[k][1] for v in vus]))}
                           for k, i in enumerate(ids)} if vus else None
             lignes.append(dict(
-                date=j, neige_cm=neige[j], chute=chutes.get(j), en_tombant=tombe, t=thermo,
+                date=j, neige_cm=neige[j], tiers_cm=tiers, chute=chutes.get(j), en_tombant=tombe, t=thermo,
                 cumul7_cm={i: sum(neige[plus(j, -d)][i]["med"] for d in range(7) if plus(j, -d) in neige) for i in ids},
                 q=q["med"], q_min=q["min"], q_max=q["max"], mieux=moyenne("mieux"), poudre=moyenne("poudre"),
                 type=qualite.TYPES[int(np.sum([b["votes"] for b in bilans], 0).argmax())] if bilans else None,
