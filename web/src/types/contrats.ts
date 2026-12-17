@@ -314,12 +314,14 @@ export interface FriseStation {
   jours: JourFrise[];          // 22 à 31 jours qui se suivent
   semaines: SemaineFrise[];    // du lundi au dimanche, limitées aux jours de la frise
 }
+/** Un tiers de journée : sa part du total (med), et jusqu'où il peut aller (écart des modèles, puis des scénarios). */
+export interface Tiers { min: number; med: number; max: number }
 export interface JourFrise {
   date: string;
   neige_cm: Record<IdNiveau, { min: number; med: number; max: number }>;  // tombée ce jour-là ; dans le passé, min = med = max
   /** med réparti entre 0–8 h, 8–16 h et 16–24 h (heure de Paris), au prorata du modèle ; la somme refait med.
    *  null = le modèle ne sait pas répartir. Absent d'une ancienne frise gardée en mémoire. */
-  tiers_cm?: Record<IdNiveau, [number, number, number] | null>;
+  tiers_cm?: Record<IdNiveau, [Tiers, Tiers, Tiers] | null>;
   chute: Record<IdNiveau, number> | null;  // tendance seulement : scénarios sur cent qui voient 10 cm ou plus ce jour-là
   cumul7_cm: Record<IdNiveau, number>;  // tombée en sept jours, ce jour compris
   t: Record<IdNiveau, { min: number; max: number }> | null;  // °C, la plus basse et la plus haute du jour ; tendance : moyenne des scénarios

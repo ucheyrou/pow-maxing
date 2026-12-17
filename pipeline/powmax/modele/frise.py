@@ -17,7 +17,7 @@ from . import chute, qualite
 from .calcul import NH, colonnes_faces, noter_faces, surface
 from .entrees import Entrees
 from .manteau import Hauteur
-from .meteo import GRADIENT, Meteo
+from .meteo import GRADIENT, Meteo, couvre
 
 AGE_MAX = dt.timedelta(hours=36)     # au-delà, les modèles mondiaux en cache ne valent plus rien
 SCENARIOS_MIN = 2                    # en dessous, aucun écart à montrer : la frise s'arrête
@@ -120,6 +120,40 @@ def _neige_par_tiers(meteo: Meteo, station: str) -> dict[str, np.ndarray]:
     tiers = meteo.heure // (24 // TIERS)
     return {j: np.array([neige[(meteo.date == j) & (tiers == t)].sum(0) for t in range(TIERS)])
             for j in sorted(set(meteo.date))}
+
+
+def _tiers_par_modele(meteo: Meteo, station: str) -> dict[str, np.ndarray]:
+    """Jours détaillés : neige de chaque modèle par tiers de journée (modèles, TIERS, altitudes), comme la fourchette
+    du jour dans meteo.json (modele/previsions.py, neige_par_modele)."""
+    st = meteo.stations[station]
+    tiers = meteo.heure // (24 // TIERS)
+    sortie: dict[str, list] = {}
+    for mod in st.modeles.values():
+        dec = np.clip(np.nan_to_num(mod["t"] - st.t_mid), -2, 2)
+        neige = st.neige_pluie(st.z, np.nan_to_num(mod["p"]), dec)[0]
+        for j in meteo.jours:
+            m = meteo.date == j
+            if couvre(mod["p"][m]):
+                sortie.setdefault(j, []).append([neige[m & (tiers == t)].sum(0) for t in range(TIERS)])
+    return {j: np.array(v) for j, v in sortie.items()}
+
+
+def tiers_fourchette(meds: list[int] | None, vus: np.ndarray | None, seul_ecart: bool = True) -> list[dict] | None:
+    """Chaque tiers : sa part du total affiché (med), et jusqu'où il peut aller d'après les modèles ou les scénarios
+    `vus` (n, TIERS). Un seul modèle : la même fourchette élargie que pour le jour. Pas de `vus` : le passé, sans écart."""
+    if meds is None:
+        return None
+    if vus is None or len(vus) == 0:
+        return [dict(min=m, med=m, max=m) for m in meds]
+    if len(vus) == 1 and seul_ecart:
+        bas, haut = [m * 0.5 for m in meds], [m * 1.6 for m in meds]
+    elif len(vus) == 1:
+        bas = haut = list(vus[0])
+    else:
+        poids = [1.0] * len(vus)
+        bas = [quantile(vus[:, t], poids, FOURCHETTE[0]) for t in range(TIERS)] if len(vus) >= NOMBREUX else list(vus.min(0))
+        haut = [quantile(vus[:, t], poids, FOURCHETTE[1]) for t in range(TIERS)] if len(vus) >= NOMBREUX else list(vus.max(0))
+    return [dict(min=min(arrondi(b), m), med=m, max=max(arrondi(h), m)) for m, b, h in zip(meds, bas, haut)]
 
 
 def repartir(total: int, parts) -> list[int] | None:
@@ -255,6 +289,7 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
         ids = [n["id"] for n in niveaux]
         tombee = _neige_par_jour(meteo, s.id)
         tiers_modele = _neige_par_tiers(meteo, s.id)
+        tiers_modeles = _tiers_par_modele(meteo, s.id)
         prevue = {x["date"]: x["neige_cm"] for x in met["stations"][s.id]["jours"]}
         mesures = _mesures(e.postes.get(s.id))
         flocons = chute.par_jour(meteo, s.id)
@@ -285,11 +320,14 @@ def construire(e: Entrees, sorties: dict[str, dict]) -> dict:
                 vus = [x["chute"][s.id].get(j, [None] * len(ids))[k] for x in scen.values() if j in x["notes"]] if j in loin else [flocons.get(j, [None] * len(ids))[k]]
                 tombe[i] = en_tombant(vus) if neige[j][i]["med"] >= chute.CM_MIN else None
             if j in loin:
-                vus = [x["tiers"][s.id][j] for x in scen.values() if j in x["notes"]]
-                parts = np.mean(vus, 0) if vus else None
+                vus = np.array([x["tiers"][s.id][j] for x in scen.values() if j in x["notes"]])
+                parts = vus.mean(0) if len(vus) else None
             else:
+                vus = tiers_modeles.get(j) if j in prevue else None
                 parts = tiers_modele.get(j)
-            tiers = {i: repartir(neige[j][i]["med"], parts[:, k]) if parts is not None else None for k, i in enumerate(ids)}
+            tiers = {i: tiers_fourchette(repartir(neige[j][i]["med"], parts[:, k]) if parts is not None else None,
+                                         vus[:, :, k] if vus is not None else None, seul_ecart=j not in loin)
+                     for k, i in enumerate(ids)}
             if j in prevue_t:
                 thermo = prevue_t[j]
             else:

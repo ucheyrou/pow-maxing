@@ -847,6 +847,8 @@ def test_neige_en_trois_tiers_de_journee():
     for x in f["stations"].values():
         for j in x["jours"]:
             for nv, t in j["tiers_cm"].items():
-                assert t is None or sum(t) == j["neige_cm"][nv]["med"]
+                assert t is None or sum(x["med"] for x in t) == j["neige_cm"][nv]["med"]
         nuit = next(j for j in x["jours"] if j["date"] == "2026-12-20")
-        assert nuit["neige_cm"]["haut"]["med"] > 0 and nuit["tiers_cm"]["haut"][1:] == [0, 0]
+        haut = nuit["tiers_cm"]["haut"]
+        assert nuit["neige_cm"]["haut"]["med"] > 0 and [x["max"] for x in haut[1:]] == [0, 0]
+        assert haut[0]["min"] < haut[0]["med"] <= haut[0]["max"]   # deux scénarios : 1 et 0,8 mm par heure

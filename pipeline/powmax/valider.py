@@ -349,7 +349,9 @@ def controler_frise(f, meteo, conditions, faces: dict, r: Rapport) -> None:
             tiers = j.get("tiers_cm") or {}
             r.exiger(set(tiers) == set(j["neige_cm"]), f"{ou} : neige par tiers de journée, altitudes {sorted(tiers)}")
             for nv, t in tiers.items():
-                r.exiger(t is None or (len(t) == 3 and all(isinstance(x, int) and x >= 0 for x in t) and sum(t) == j["neige_cm"][nv]["med"]),
+                r.exiger(t is None or (len(t) == 3 and all(isinstance(x["med"], int) and 0 <= x["min"] <= x["med"] <= x["max"] <= 300 for x in t)
+                                       and sum(x["med"] for x in t) == j["neige_cm"][nv]["med"]
+                                       and (j["date"] >= auj or all(x["min"] == x["max"] for x in t))),
                          f"{ou} {nv} : tiers {t}, le jour fait {j['neige_cm'][nv]['med']} cm")
             loin = j["date"] > f["detail_jusqu_au"]
             r.exiger(j["chute"] is None if not loin else all(_bornes(x, 0, 100) for x in j["chute"].values()), f"{ou} : chance d'une vraie chute {j['chute']}")

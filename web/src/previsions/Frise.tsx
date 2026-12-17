@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { DEGRADE_QUALITE, NEIGE, couleurQualite, encreQualite, jourLong, jourParis, metres, motQualite, temperature } from '../donnees/format';
-import type { EnTombant, Frise, GenreChute, IdNiveau, IdStation, JourFrise, SemaineFrise } from '../types/contrats';
+import type { EnTombant, Frise, GenreChute, IdNiveau, IdStation, JourFrise, SemaineFrise, Tiers } from '../types/contrats';
 import { cap, jourComplet, jourParties, liste } from './calculs';
 import { ORDRE_NIVEAUX } from './couleurs';
 import { Manque } from './Section';
@@ -28,8 +28,13 @@ const CHUTE: Record<GenreChute, { mot: string; nom: string }> = {
 const enTombant = (j: JourFrise, niveau: IdNiveau): EnTombant | null => j.en_tombant?.[niveau] ?? null;
 /** La neige du jour en trois tiers de huit heures ; null pour une ancienne frise ou un jour que le modèle ne sait pas répartir. */
 const TIERS = ['0–8 h', '8–16 h', '16–24 h'] as const;
-const tiersDe = (j: JourFrise, niveau: IdNiveau): [number, number, number] | null => j.tiers_cm?.[niveau] ?? null;
-const texteTiers = (t: [number, number, number]): string => t.map((cm, k) => `${cm} cm de ${TIERS[k].replace('–', ' à ')}`).join(', ');
+const tiersDe = (j: JourFrise, niveau: IdNiveau): Tiers[] | null => {
+  const t = j.tiers_cm?.[niveau];
+  // une frise d'avant les fourchettes (gardée en mémoire) n'avait que trois nombres
+  return t ? t.map((x) => (typeof x === 'number' ? { min: x, med: x, max: x } : x)) : null;
+};
+const texteTiers = (t: Tiers[]): string =>
+  t.map((x, k) => `${x.med} cm de ${TIERS[k].replace('–', ' à ')}${x.max > x.med ? ` (jusqu'à ${x.max})` : ''}`).join(', ');
 
 const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
 const midi = (date: string) => new Date(`${date}T12:00:00Z`);
@@ -147,7 +152,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
   const temps = (date: string): Temps => (date < aujourdhui ? 'passe' : date > fin ? 'tendance' : 'prevu');
 
   // l'échelle des petites barres : le plus gros tiers de la frise (ou le jour entier, faute de tiers)
-  const sommet = Math.max(5, ...jours.map((j) => { const t = tiersDe(j, niveau); return t ? Math.max(...t) : j.neige_cm[niveau].max; }));
+  const sommet = Math.max(5, ...jours.map((j) => { const t = tiersDe(j, niveau); return t ? Math.max(...t.map((x) => x.max)) : j.neige_cm[niveau].max; }));
 
   const pas = () => (defile.current ? defile.current.scrollWidth / Math.max(1, n) : 0);
   const regarderBords = useCallback(() => {
@@ -278,12 +283,17 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
               const t = temps(j.date);
               const tiers = tiersDe(j, niveau);
               const haut = (cm: number) => `calc(${cm / sommet} * (100% - 22px))`;
-              const dessus = tiers ? Math.max(...tiers) : v.med;
+              const dessus = tiers ? Math.max(...tiers.map((x) => x.med)) : v.med;
               return (
                 <div key={j.date} className={`prev-frise__barre prev-frise__barre--${t}`} style={{ gridColumn: k + 1 }} aria-hidden="true">
                   {tiers ? (
                     <span className="prev-frise__tiers">
-                      {tiers.map((cm, n) => <span key={n} className={`prev-frise__trait ${cm === 0 ? 'prev-frise__trait--vide' : ''}`} style={{ height: haut(cm) }} />)}
+                      {tiers.map((x, n) => (
+                        <span key={n} className="prev-frise__tranche">
+                          {x.max > x.med && <span className="prev-frise__peut-etre" style={{ height: haut(x.max) }} />}
+                          <span className={`prev-frise__trait ${x.med === 0 ? 'prev-frise__trait--vide' : ''}`} style={{ height: haut(x.med) }} />
+                        </span>
+                      ))}
                     </span>
                   ) : (
                     <>
@@ -346,6 +356,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
         <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--prevu" aria-hidden="true" />prévue</li>
         {nTendance > 0 && <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--tendance" aria-hidden="true" />tendance</li>}
         <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--tiers" aria-hidden="true"><span /><span /><span /></span>chaque jour : 0–8 h, 8–16 h, 16–24 h ; le chiffre, le total du jour</li>
+        <li className="prev-legende__item"><span className="prev-frise__cle prev-frise__cle--peut-etre" aria-hidden="true" />jusqu'où elle peut monter</li>
         <li className="prev-legende__item">Neige mauvaise <span className="prev-comp__degrade" style={{ background: DEGRADE_QUALITE }} aria-hidden="true" /> excellente</li>
       </ul>
       <p className="prev-pied">
@@ -367,7 +378,7 @@ export function FriseNeige({ frise, station }: { frise: Frise | null; station: I
                   <tr key={j.date}>
                     <th scope="row">{cap(jourLong(j.date))}</th>
                     <td>{j.t?.[niveau] ? `${temperature(j.t[niveau].min)} / ${temperature(j.t[niveau].max)}` : '—'}</td>
-                    <td>{v.med}</td><td>{(() => { const t = tiersDe(j, niveau); return t ? t.join(' / ') : '—'; })()}</td><td>{v.max > v.min ? `${v.min}–${v.max}` : ''}</td><td>{j.cumul7_cm[niveau]}</td>
+                    <td>{v.med}</td><td>{(() => { const t = tiersDe(j, niveau); return t ? t.map((x) => (x.max > x.min ? `${x.med} (${x.min}–${x.max})` : x.med)).join(' / ') : '—'; })()}</td><td>{v.max > v.min ? `${v.min}–${v.max}` : ''}</td><td>{j.cumul7_cm[niveau]}</td>
                     <td>{c ? `${c.q}${c.q_max > c.q_min ? ` (${c.q_min}–${c.q_max})` : ''}, ${CHUTE[c.genre].mot}` : '—'}</td>
                     <td>{j.q ?? '—'}</td><td>{j.q !== null && j.q_max! > j.q_min! ? `${j.q_min}–${j.q_max}` : ''}</td>
                   </tr>
