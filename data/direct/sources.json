@@ -1,0 +1,82 @@
+[
+ {
+  "id": "bera",
+  "nom": "Météo-France, bulletin avalanche",
+  "role": "Risque d'avalanche officiel",
+  "url": "https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche",
+  "etat": "ok",
+  "date_donnee": "2026-12-19T16:00:00+01:00",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": null
+ },
+ {
+  "id": "meteo",
+  "nom": "Open-Meteo (AROME, ARPEGE, ICON, ECMWF)",
+  "role": "Prévisions météo",
+  "url": "https://open-meteo.com",
+  "etat": "degrade",
+  "date_donnee": "2026-12-19T16:45:55+01:00",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": "délai dépassé (50 s) ; ancienne donnée conservée (âgée de 4 h)"
+ },
+ {
+  "id": "s2m",
+  "nom": "Météo-France, simulation S2M",
+  "role": "Hauteur de neige par versant",
+  "url": "https://www.data.gouv.fr/datasets/donnees-de-modele-de-simulation-nivologique",
+  "etat": "degrade",
+  "date_donnee": "2026-12-16",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": "donnée ancienne (3 jours)"
+ },
+ {
+  "id": "postes",
+  "nom": "Météo-France, postes de mesure de neige",
+  "role": "Hauteur de neige mesurée en station",
+  "url": "https://files.data.gouv.fr/meteofrance/data/OBS/NIVOSE/",
+  "etat": "ok",
+  "date_donnee": "2026-12-18T13:05:00Z",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": null
+ },
+ {
+  "id": "domaine",
+  "nom": "Les 3 Vallées, ouvertures et neige en station",
+  "role": "Remontées et pistes ouvertes",
+  "url": "https://www.les3vallees.com/fr/live/ouverture-des-pistes-et-remontees",
+  "etat": "ok",
+  "date_donnee": "2026-12-19T20:31:16+01:00",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": null
+ },
+ {
+  "id": "longue",
+  "nom": "Open-Meteo, scénarios à 15 jours (ECMWF, GFS)",
+  "role": "Tendance à 15 jours",
+  "url": "https://open-meteo.com",
+  "etat": "ok",
+  "date_donnee": "2026-12-19T20:31:12+01:00",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": null
+ },
+ {
+  "id": "saison",
+  "nom": "Open-Meteo, prévision saisonnière (ECMWF)",
+  "role": "Tendance au-delà de 15 jours",
+  "url": "https://open-meteo.com/en/docs/seasonal-forecast-api",
+  "etat": "ok",
+  "date_donnee": "2026-12-19T20:31:12+01:00",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": null
+ },
+ {
+  "id": "indices",
+  "nom": "NOAA, indices du climat (El Niño, oscillation arctique)",
+  "role": "Tendance au-delà de 15 jours",
+  "url": "https://www.cpc.ncep.noaa.gov/products/precip/CWlink/daily_ao_index/teleconnections.shtml",
+  "etat": "ok",
+  "date_donnee": "2026-12-19",
+  "recupere_le": "2026-12-19T20:31:12+01:00",
+  "detail": null
+ }
+]
